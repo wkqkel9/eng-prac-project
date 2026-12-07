@@ -1,0 +1,269 @@
+[
+  {
+    "id": "ec2",
+    "title": "EC2 · 클라우드 컴퓨팅",
+    "level": "입문",
+    "category": "컴퓨팅",
+    "source_title": "What is Amazon EC2?",
+    "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html",
+    "checked_at": "2026-12-07",
+    "excerpt": "Amazon Elastic Compute Cloud (Amazon EC2) provides scalable computing capacity in the Amazon Web Services (AWS) Cloud. Using Amazon EC2 eliminates your need to invest in hardware up front, so you can develop and deploy applications faster. You can use Amazon EC2 to launch as many or as few virtual servers as you need, configure security and networking, and manage storage. Amazon EC2 enables you to scale up or down to handle changes in requirements or spikes in popularity, reducing your need to forecast traffic.\n\nFirst, you need to get set up to use Amazon EC2. After you are set up, you are ready to complete the Get Started tutorial for Amazon EC2. Whenever you need more information about an Amazon EC2 feature, you can read the technical documentation.",
+    "reference": "Amazon EC2는 AWS 클라우드에서 확장 가능한 컴퓨팅 용량을 제공합니다. EC2를 사용하면 하드웨어에 미리 투자할 필요가 없어 애플리케이션을 더 빠르게 개발하고 배포할 수 있습니다. 필요한 수만큼 가상 서버를 시작하고 보안과 네트워크를 구성하며 스토리지를 관리할 수 있습니다. 요구 사항의 변화나 갑작스러운 이용 증가에 맞춰 규모를 늘리거나 줄일 수 있으므로 트래픽을 예측해야 하는 부담도 줄어듭니다.\n\n먼저 EC2를 사용할 수 있도록 설정해야 합니다. 설정을 마치면 EC2 시작 자습서를 진행할 준비가 됩니다. EC2에 관한 질문이 생길 때마다 이 문서로 돌아와 확인할 수 있습니다.",
+    "terms": [
+      {
+        "term": "scalable computing capacity",
+        "meaning": "확장 가능한 컴퓨팅 용량",
+        "alternatives": [
+          "컴퓨팅",
+          "연산"
+        ]
+      },
+      {
+        "term": "virtual servers",
+        "meaning": "가상 서버",
+        "alternatives": [
+          "가상서버"
+        ]
+      },
+      {
+        "term": "configure",
+        "meaning": "설정하다, 구성하다",
+        "alternatives": [
+          "설정",
+          "구성"
+        ]
+      }
+    ],
+    "focus": "첫 문단에서는 EC2의 용도와 규모 조절을, 둘째 문단에서는 설정과 자습서의 순서를 연결해 읽어 보세요.",
+    "source_archive_url": "https://github.com/awsdocs/amazon-ec2-user-guide/blob/master/doc_source/concepts.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 129,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "s3",
+    "title": "S3 · 객체 스토리지",
+    "level": "입문",
+    "category": "스토리지",
+    "source_title": "What is Amazon S3?",
+    "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+    "checked_at": "2026-12-07",
+    "excerpt": "Amazon Simple Storage Service (Amazon S3) is an object storage service that offers industry-leading scalability, data availability, security, and performance. Customers of all sizes and industries can use Amazon S3 to store and protect any amount of data for a range of use cases, such as data lakes, websites, mobile applications, backup and restore, archive, enterprise applications, IoT devices, and big data analytics. Amazon S3 provides management features so that you can optimize, organize, and configure access to your data to meet your specific business, organizational, and compliance requirements.\n\nAmazon S3 offers a range of storage classes designed for different use cases. For example, you can store mission-critical production data in S3 Standard for frequent access, save costs by storing infrequently accessed data in S3 Standard-IA or S3 One Zone-IA, and archive data at the lowest costs in S3 Glacier Instant Retrieval, S3 Glacier Flexible Retrieval, and S3 Glacier Deep Archive.",
+    "reference": "Amazon S3는 업계 최고 수준의 확장성, 데이터 가용성, 보안 및 성능을 제공하는 객체 스토리지 서비스입니다. 규모와 산업에 관계없이 고객은 데이터 레이크, 웹사이트, 모바일 애플리케이션, 백업 및 복원, 아카이브, 기업용 애플리케이션, IoT 기기, 빅데이터 분석 등 다양한 용도로 원하는 양의 데이터를 저장하고 보호할 수 있습니다. S3는 데이터 접근을 최적화하고 정리하며 구성하여 비즈니스, 조직 및 규정 준수 요구 사항을 충족하도록 돕는 관리 기능을 제공합니다.\n\nS3는 용도별로 설계된 여러 스토리지 클래스를 제공합니다. 예를 들어 자주 접근해야 하는 중요 데이터는 S3 Standard에 저장하고, 접근 빈도가 낮은 데이터는 S3 Standard-IA 또는 S3 One Zone-IA에 저장해 비용을 줄일 수 있습니다. 아카이브 데이터는 S3 Glacier Instant Retrieval, S3 Glacier Flexible Retrieval, S3 Glacier Deep Archive에 더 낮은 비용으로 보관할 수 있습니다.",
+    "terms": [
+      {
+        "term": "object storage",
+        "meaning": "객체 스토리지",
+        "alternatives": [
+          "객체",
+          "오브젝트"
+        ]
+      },
+      {
+        "term": "availability",
+        "meaning": "가용성",
+        "alternatives": [
+          "가용",
+          "이용가능",
+          "사용가능"
+        ]
+      },
+      {
+        "term": "scalability",
+        "meaning": "확장성",
+        "alternatives": [
+          "확장"
+        ]
+      }
+    ],
+    "focus": "that offers 이하가 앞의 service를 설명합니다. 네 가지 특성을 빠짐없이 옮겨 보세요.",
+    "source_archive_url": "https://github.com/awsdocs/amazon-s3-userguide/blob/cc53dd6a44d3aa1d654e6d3705a0a7550f20fd2a/doc_source/Welcome.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 151,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "iam",
+    "title": "IAM · 리소스 접근 제어",
+    "level": "입문",
+    "category": "보안",
+    "source_title": "What is IAM?",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html",
+    "checked_at": "2026-12-07",
+    "excerpt": "AWS Identity and Access Management (IAM) is a web service that helps you securely control access to AWS resources. With IAM, you can centrally manage permissions that control which AWS resources users can access. You use IAM to control who is authenticated (signed in) and authorized (has permissions) to use resources.\n\nWhen you create an AWS account, you begin with one sign-in identity that has complete access to all AWS services and resources in the account. This identity is called the AWS account root user and is accessed by signing in with the email address and password that you used to create the account. We strongly recommend that you don't use the root user for your everyday tasks. Safeguard your root user credentials and use them to perform the tasks that only the root user can perform. For the complete list of tasks that require you to sign in as the root user, see Tasks that require root user credentials in the AWS Account Management Reference Guide.",
+    "reference": "AWS IAM은 AWS 리소스에 대한 접근을 안전하게 제어하도록 돕는 웹 서비스입니다. IAM을 사용하면 사용자가 어떤 AWS 리소스에 접근할 수 있는지 결정하는 권한을 중앙에서 관리할 수 있습니다. 리소스를 사용할 때 누가 인증되는지, 즉 로그인하는지와 누가 인가되는지, 즉 권한을 갖는지를 제어합니다.\n\nAWS 계정을 만들면 계정의 모든 AWS 서비스와 리소스에 완전히 접근할 수 있는 로그인 주체가 하나 생깁니다. 이것을 AWS 계정 루트 사용자라고 하며 계정을 만들 때 사용한 이메일 주소와 비밀번호로 로그인해 접근합니다. 일상적인 작업에는 루트 사용자를 사용하지 않는 것이 강력히 권장됩니다. 루트 사용자 자격 증명을 안전하게 보호하고, 루트 사용자만 수행할 수 있는 작업에만 사용하세요. 루트 사용자로 로그인해야 하는 전체 작업 목록은 AWS Account Management Reference Guide의 관련 항목을 참고하세요.",
+    "terms": [
+      {
+        "term": "securely",
+        "meaning": "안전하게",
+        "alternatives": [
+          "안전",
+          "보안"
+        ]
+      },
+      {
+        "term": "control access",
+        "meaning": "접근을 제어하다",
+        "alternatives": [
+          "접근",
+          "액세스",
+          "접속"
+        ]
+      },
+      {
+        "term": "resources",
+        "meaning": "리소스, 자원",
+        "alternatives": [
+          "리소스",
+          "자원"
+        ]
+      }
+    ],
+    "focus": "helps you control을 ‘제어하도록 돕는다’로 연결하고 securely가 무엇을 꾸미는지 살펴보세요.",
+    "source_archive_url": "https://github.com/awsdocs/iam-user-guide/blob/main/doc_source/introduction.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 167,
+    "license": "AWS permissive documentation license",
+    "license_url": "https://github.com/awsdocs/iam-user-guide/blob/main/LICENSE"
+  },
+  {
+    "id": "vpc",
+    "title": "VPC · 논리적으로 격리된 네트워크",
+    "level": "기본",
+    "category": "네트워크",
+    "source_title": "What is Amazon VPC?",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html",
+    "checked_at": "2026-12-07",
+    "excerpt": "Amazon Virtual Private Cloud (Amazon VPC) enables you to launch AWS resources into a virtual network that you've defined. This virtual network closely resembles a traditional network that you'd operate in your own data center, with the benefits of using the scalable infrastructure of AWS.\n\nSubnets  \nA subnet is a range of IP addresses in your VPC. A subnet must reside in a single Availability Zone. After you add subnets, you can deploy AWS resources in your VPC.\n\nRouting  \nUse route tables to determine where network traffic from your subnet or gateway is directed.\n\nGateways and endpoints  \nA gateway connects your VPC to another network. For example, use an internet gateway to connect your VPC to the internet. Use a VPC endpoint to connect to AWS services privately, without the use of an internet gateway or NAT device.",
+    "reference": "Amazon VPC를 사용하면 직접 정의한 가상 네트워크 안에 AWS 리소스를 시작할 수 있습니다. 이 가상 네트워크는 자체 데이터센터에서 운영하는 기존 네트워크와 매우 비슷하지만, AWS의 확장 가능한 인프라가 주는 이점을 함께 누릴 수 있습니다.\n\n서브넷\n서브넷은 VPC 안의 IP 주소 범위입니다. 하나의 서브넷은 하나의 가용 영역 안에 있어야 합니다. 서브넷을 추가한 후 그 안에 AWS 리소스를 배포할 수 있습니다.\n\n라우팅\n라우팅 테이블을 사용해 서브넷 또는 게이트웨이의 네트워크 트래픽이 어디로 향할지 결정합니다.\n\n게이트웨이와 엔드포인트\n게이트웨이는 VPC를 다른 네트워크에 연결합니다. 예를 들어 인터넷 게이트웨이는 VPC를 인터넷에 연결합니다. VPC 엔드포인트를 사용하면 인터넷 게이트웨이나 NAT 장치를 사용하지 않고도 AWS 서비스에 비공개로 연결할 수 있습니다.",
+    "terms": [
+      {
+        "term": "subnet",
+        "meaning": "서브넷",
+        "alternatives": [
+          "서브넷"
+        ]
+      },
+      {
+        "term": "route tables",
+        "meaning": "라우팅 테이블",
+        "alternatives": [
+          "라우팅테이블",
+          "경로테이블"
+        ]
+      },
+      {
+        "term": "gateway",
+        "meaning": "게이트웨이",
+        "alternatives": [
+          "게이트웨이"
+        ]
+      }
+    ],
+    "focus": "VPC 소개에서 서브넷, 라우팅, 외부 연결로 이어지는 내용을 문단별로 나누어 옮겨 보세요.",
+    "source_archive_url": "https://github.com/awsdocs/amazon-vpc-user-guide/blob/master/doc_source/what-is-amazon-vpc.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 138,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "cloudwatch",
+    "title": "CloudWatch · 실시간 모니터링",
+    "level": "기본",
+    "category": "운영",
+    "source_title": "What is Amazon CloudWatch?",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html",
+    "checked_at": "2026-12-07",
+    "excerpt": "Amazon CloudWatch monitors your Amazon Web Services (AWS) resources and the applications you run on AWS in real time. You can use CloudWatch to collect and track metrics, which are variables you can measure for your resources and applications.\n\nThe CloudWatch home page automatically displays metrics about every AWS service you use. You can additionally create custom dashboards to display metrics about your custom applications, and display custom collections of metrics that you choose.\n\nYou can create alarms that watch metrics and send notifications or automatically make changes to the resources you are monitoring when a threshold is breached. For example, you can monitor the CPU usage and disk reads and writes of your Amazon EC2 instances and then use that data to determine whether you should launch additional instances to handle increased load. You can also use this data to stop under-used instances to save money.\n\nWith CloudWatch, you gain system-wide visibility into resource utilization, application performance, and operational health.",
+    "reference": "Amazon CloudWatch는 AWS 리소스와 AWS에서 실행하는 애플리케이션을 실시간으로 모니터링합니다. CloudWatch로 리소스와 애플리케이션에서 측정할 수 있는 변수인 지표를 수집하고 추적할 수 있습니다.\n\nCloudWatch 홈 페이지는 사용 중인 모든 AWS 서비스의 지표를 자동으로 표시합니다. 사용자 지정 애플리케이션의 지표를 보여 주는 대시보드를 만들거나 직접 선택한 지표들을 모아 표시할 수도 있습니다.\n\n지표를 감시하는 경보를 만들어 임계값을 넘으면 알림을 보내거나 모니터링 중인 리소스를 자동으로 변경할 수 있습니다. 예를 들어 EC2 인스턴스의 CPU 사용량과 디스크 읽기·쓰기를 모니터링하고, 부하 증가를 처리하려면 인스턴스를 추가로 시작해야 하는지 판단하는 데 사용할 수 있습니다. 사용량이 낮은 인스턴스를 중지해 비용을 아끼는 데에도 활용할 수 있습니다.\n\nCloudWatch를 통해 리소스 사용률, 애플리케이션 성능, 운영 상태를 시스템 전체에서 파악할 수 있습니다.",
+    "terms": [
+      {
+        "term": "monitors",
+        "meaning": "모니터링하다, 감시하다",
+        "alternatives": [
+          "모니터",
+          "감시",
+          "관찰"
+        ]
+      },
+      {
+        "term": "applications",
+        "meaning": "애플리케이션",
+        "alternatives": [
+          "애플리케이션",
+          "응용프로그램",
+          "어플리케이션"
+        ]
+      },
+      {
+        "term": "in real time",
+        "meaning": "실시간으로",
+        "alternatives": [
+          "실시간"
+        ]
+      }
+    ],
+    "focus": "첫 문단의 모니터링과 지표, 둘째 문단의 대시보드, 셋째 문단의 경보와 대응을 연결해 읽어 보세요.",
+    "source_archive_url": "https://github.com/awsdocs/amazon-cloudwatch-user-guide/blob/master/doc_source/WhatIsCloudWatch.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 161,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "shared-responsibility",
+    "title": "공동 책임 모델 · AWS의 책임",
+    "level": "기본",
+    "category": "보안",
+    "source_title": "Security in Amazon EC2",
+    "url": "https://aws.amazon.com/compliance/shared-responsibility-model/",
+    "checked_at": "2026-12-07",
+    "excerpt": "Cloud security at AWS is the highest priority. As an AWS customer, you benefit from a data center and network architecture that are built to meet the requirements of the most security-sensitive organizations.\n\nSecurity is a shared responsibility between AWS and you. The shared responsibility model describes this as security of the cloud and security in the cloud:\n+ Security of the cloud – AWS is responsible for protecting the infrastructure that runs AWS services in the AWS Cloud. AWS also provides you with services that you can use securely. Third-party auditors regularly test and verify the effectiveness of our security as part of the AWS Compliance Programs. To learn about the compliance programs that apply to Amazon EC2, see AWS Services in Scope by Compliance Program.\n+ Security in the cloud – Your responsibility includes the following areas:\n  + Controlling network access to your instances, for example, through configuring your VPC and security groups. For more information, see Controlling network traffic.\n  + Managing the credentials used to connect to your instances.\n  + Managing the guest operating system and software deployed to the guest operating system, including updates and security patches. For more information, see Update management in Amazon EC2.\n  + Configuring the IAM roles that are attached to the instance and the permissions associated with those roles. For more information, see IAM roles for Amazon EC2.",
+    "reference": "AWS에서는 클라우드 보안을 최우선으로 여깁니다. AWS 고객은 보안에 가장 민감한 조직의 요구 사항도 충족하도록 구축된 데이터센터와 네트워크 아키텍처의 이점을 누릴 수 있습니다.\n\n보안은 AWS와 고객이 함께 책임집니다. 공동 책임 모델은 이를 클라우드 자체의 보안과 클라우드 내부의 보안으로 설명합니다.\n• 클라우드 자체의 보안: AWS는 AWS 클라우드에서 AWS 서비스를 실행하는 인프라를 보호할 책임이 있습니다. 안전하게 사용할 수 있는 서비스도 제공합니다. 독립적인 외부 감사 기관은 AWS 규정 준수 프로그램의 일환으로 보안의 효과를 정기적으로 시험하고 검증합니다. EC2에 적용되는 프로그램은 관련 서비스 범위 안내에서 확인할 수 있습니다.\n• 클라우드 내부의 보안: 고객은 VPC와 보안 그룹 구성 등을 통해 인스턴스에 대한 네트워크 접근을 제어해야 합니다. 인스턴스에 연결할 때 사용하는 자격 증명, 게스트 운영체제와 그 위에 배포한 소프트웨어의 업데이트·보안 패치, 인스턴스에 연결된 IAM 역할과 해당 권한도 관리해야 합니다.",
+    "terms": [
+      {
+        "term": "is responsible for",
+        "meaning": "~을 책임지다",
+        "alternatives": [
+          "책임"
+        ]
+      },
+      {
+        "term": "protecting",
+        "meaning": "보호하는 것",
+        "alternatives": [
+          "보호"
+        ]
+      },
+      {
+        "term": "infrastructure",
+        "meaning": "인프라, 기반 시설",
+        "alternatives": [
+          "인프라",
+          "기반시설"
+        ]
+      }
+    ],
+    "focus": "Security of the cloud와 Security in the cloud를 구분하고, AWS와 고객 각각의 책임을 정리해 보세요.",
+    "source_archive_url": "https://github.com/awsdocs/amazon-ec2-user-guide/blob/master/doc_source/ec2-security.md",
+    "source_version": "AWS 공개 문서 보관본 · 문단 발췌",
+    "attribution": "Amazon Web Services, Inc. or its affiliates",
+    "content_changes": "문단 발췌·서식 정리·한국어 참고 번역 추가",
+    "word_count": 227,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+]

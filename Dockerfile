@@ -10,6 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . /app
+RUN python3 embed.py --download
 
 EXPOSE 8000
 

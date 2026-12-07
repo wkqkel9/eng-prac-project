@@ -84,7 +84,24 @@ toggleAuth?.addEventListener('click', e => {
 authClose?.addEventListener('click', () => showAuth(false));
 authOverlay?.addEventListener('click', () => showAuth(false));
 
+class AuthRequestError extends Error {}
+
+async function readAuthResponse(response) {
+  const unavailable = '로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  if (response.status >= 500) throw new AuthRequestError(unavailable);
+  if (response.status === 429) throw new AuthRequestError('요청이 너무 많습니다. 잠시 기다린 뒤 다시 시도해 주세요.');
+  let data;
+  try { data = await response.json(); }
+  catch { throw new AuthRequestError('로그인 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new AuthRequestError('로그인 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+  if (!response.ok) throw new AuthRequestError(data.error || '아이디와 비밀번호를 확인해 주세요.');
+  return data;
+}
+
 authSubmit?.addEventListener('click', async () => {
+  if (authSubmit.disabled) return;
   const username = authUsernameEl?.value.trim();
   const pwd   = document.getElementById('authPwd')?.value;
   if (!username || !pwd) { if (authMsg) authMsg.textContent = '아이디와 비밀번호를 입력하세요.'; return; }
@@ -93,10 +110,14 @@ authSubmit?.addEventListener('click', async () => {
     const url  = isSignup ? '/api/signup' : '/api/login';
   const body = { username, pwd };
 
+  authSubmit.disabled = true;
+  if (authMsg) authMsg.textContent = '처리 중입니다…';
   try {
     const res  = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || '요청 실패');
+    const data = await readAuthResponse(res);
+    if (!isSignup && (!data.token || !data.refresh_token)) {
+      throw new AuthRequestError('로그인 응답을 확인하지 못했습니다. 다시 시도해 주세요.');
+    }
 
     if (isSignup) {
       if (data.session?.access_token) {
@@ -122,7 +143,9 @@ authSubmit?.addEventListener('click', async () => {
       document.querySelectorAll('[data-practice-gate]').forEach(gate => guardPractice(gate.dataset.practiceGate, gate.id));
     }
   } catch (e) {
-    if (authMsg) authMsg.textContent = e.message;
+    if (authMsg) authMsg.textContent = e instanceof AuthRequestError ? e.message : '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+  } finally {
+    authSubmit.disabled = false;
   }
 });
 
@@ -134,12 +157,13 @@ async function apiFetch(url, opts = {}) {
   if (response.status === 401 && authRefreshToken && url !== '/api/refresh') {
     const refreshed = await fetch('/api/refresh', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:authRefreshToken})});
     if (refreshed.ok) {
-      const session = await refreshed.json();
+      const session = await readAuthResponse(refreshed);
+      if (!session.token || !session.refresh_token) throw new AuthRequestError('세션을 갱신하지 못했습니다. 다시 로그인해 주세요.');
       authToken = session.token; authRefreshToken = session.refresh_token;
       localStorage.setItem('jwt', authToken); localStorage.setItem('refresh_token', authRefreshToken);
       headers.Authorization = `Bearer ${authToken}`;
       response = await fetch(url, { ...opts, headers });
-    } else {
+    } else if (refreshed.status === 400 || refreshed.status === 401) {
       authToken = null; authRefreshToken = null;
       localStorage.removeItem('jwt'); localStorage.removeItem('refresh_token');
       updateAuthBtn();
@@ -298,6 +322,7 @@ window.apiFetch = apiFetch;
     fab.setAttribute('aria-expanded', String(open));
     (open ? input : fab).focus();
   }
+  window.openLearningAssistant = message => { if (message) appendMessage(message); setOpen(true); };
 
   async function sendTraining(text) {
     if (busy) return;

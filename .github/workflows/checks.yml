@@ -1,0 +1,53 @@
+name: Learning checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python embed.py --download
+      - name: Python and JavaScript checks
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          node tests/auth_errors.test.js
+          node tests/chatbot_training.test.js
+          node tests/training_commands.test.js
+          node tests/expansion.test.js
+      - name: PostgreSQL ownership and permissions
+        env:
+          PGPASSWORD: local-fixture-only
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/rls_setup.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/learning.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/rls_assertions.sql
+      - name: Browser to API to storage
+        run: |
+          python tests/browser_server.py > /tmp/typing-test-server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/api/health; then break; fi
+            sleep 1
+          done
+          python tests/learning.browser.py
+          python tests/modes.browser.py

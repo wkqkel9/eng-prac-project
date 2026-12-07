@@ -24,24 +24,26 @@
   function setLearningView(view) {
     const loggedIn = isLoggedIn();
     document.body.classList.toggle('learning-view-active', Boolean(loggedIn && view));
-    document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture').forEach((section) => {
+    document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture, main > .mode-overview, main > .practice-modes, main > .mode-section').forEach((section) => {
       section.hidden = Boolean(loggedIn && view);
     });
     for (const link of navLinks) {
-      link.hidden = !loggedIn;
+      link.hidden = !loggedIn || link.dataset.learningLink === 'admin' && !window.masterAccess;
       link.setAttribute('aria-current', loggedIn && link.dataset.learningLink === view ? 'page' : 'false');
     }
     for (const section of sections) {
       section.hidden = !loggedIn || section.dataset.learningSection !== view;
     }
+    if (!view) window.renderPracticeMode?.();
   }
 
   function viewFromLocation() {
-    const view = location.hash === '#learning-history'
-      ? 'history'
-      : location.hash === '#learning-analysis'
-        ? 'analysis'
-        : null;
+    const requested = location.hash.replace('#learning-', '');
+    const view = ['history', 'analysis', 'admin'].includes(requested) ? requested : null;
+    if (location.hash.startsWith('#learning-') && !view) {
+      history.replaceState(null, '', '#writing');
+      window.activePracticeMode = 'writing';
+    }
     setLearningView(view);
   }
 
@@ -196,6 +198,9 @@
 
     const tbody = document.createElement('tbody');
     for (const record of filteredRecords) tbody.append(createHistoryRow(record));
+    for (let i = 0; i < filteredRecords.length; i++) {
+      if (filteredRecords[i].id != null) tbody.children[i].id = `record-${filteredRecords[i].id}`;
+    }
     table.append(tbody);
     historyList.append(table);
   }
@@ -284,6 +289,7 @@
       if (!isLoggedIn()) return;
       history.pushState(null, '', link.href);
       setLearningView(link.dataset.learningLink);
+      window.dispatchEvent(new Event('learningviewchange'));
       document.querySelector(`[data-learning-section="${link.dataset.learningLink}"]`)?.scrollIntoView({ behavior: 'smooth' });
     });
   }
@@ -292,6 +298,7 @@
   brandLink?.addEventListener('click', (event) => {
     event.preventDefault();
     history.pushState(null, '', location.pathname);
+    window.setPracticeMode?.('writing');
     setLearningView(null);
   });
 

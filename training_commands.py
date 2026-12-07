@@ -37,6 +37,7 @@ FUNCTIONS = {
     ),
     "next_question": ("Replace the current question in the same practice mode, difficulty, and topic.", {}),
     "finish_session": ("Stop writing practice and open today's practice summary.", {}),
+    "learning_report": ("Create a verified report from recent saved learning history. For '이번 주 학습 분석해 줘' or '학습 보고서 만들어 줘'.", {}),
     "recommend_review": (
         "Recommend a personalized review set of new problems for a weak expression from recent answers. "
         "For '내가 약한 표현 연습시켜 줘' or '맞춤 복습 추천해 줘'. "
@@ -245,7 +246,7 @@ def resolve_tool_call(message, text, pending=None):
         if arguments and valid_settings(arguments) and arguments.keys() <= set(pending["missing"]):
             return complete_clarification(pending, arguments)
         return clarify(pending)
-    elif name in ("next_question", "finish_session", "recommend_review") and not arguments:
+    elif name in ("next_question", "finish_session", "recommend_review", "learning_report") and not arguments:
         action = {name: True}
     else:
         return no_action

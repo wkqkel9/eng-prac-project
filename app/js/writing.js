@@ -89,6 +89,7 @@
   }
 
   window.applyTrainingCommand = async (action) => {
+    if (action.learning_report) return window.runLearningRequest?.(action) || '학습 화면을 준비하는 중이에요.';
     if (practiceBusy) return '문제 생성이나 채점이 끝난 뒤 다시 요청해 주세요.';
     if (action.recommend_review || action.review_decision) return handleFocusedReview(action);
     if (action.finish_session) {
@@ -155,6 +156,10 @@
       } finally { practiceBusy = false; }
     }
     if (action.mode) focusReview = null;
+    if (window.persistTrainingSettings && (action.topic || action.level)) {
+      try { await window.persistTrainingSettings(next); }
+      catch (error) { return error.message || '학습 설정을 저장하지 못했어요. 다시 시도해 주세요.'; }
+    }
     settings = next;
     renderSettings();
     if (location.hash.startsWith('#learning-')) location.hash = '';
@@ -200,6 +205,10 @@
   // 3. 초기화 및 이벤트 리스너 설정
   async function init() {
     setupControls();
+    await window.learningSettingsReady;
+    if (window.activePracticeMode && window.activePracticeMode !== 'writing') return;
+    if (location.hash.startsWith('#learning-')) return;
+    if (practiceBusy || currentDrill) return;
     const token = localStorage.getItem('jwt');
     if (!token) {
       if (practiceGate) practiceGate.hidden = true;
@@ -425,65 +434,23 @@
           cefr_level: currentDrill.cefr_level || 'B1'
         })
       });
-      if (res.ok) {
-        evalResult = await res.json();
-        if (token) window.dispatchEvent(new Event('learninghistorychange'));
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || '채점하지 못했습니다. 답안을 유지했으니 다시 제출해 주세요.');
       }
-    } catch (e) {
-      console.log('Server assess offline, falling back to local heuristic evaluator');
-    }
-
-    if (!evalResult) {
-      evalResult = localEvaluate(text, currentDrill);
+      evalResult = await res.json();
+      if (!evalResult || !['correct', 'partial', 'incorrect'].includes(evalResult.outcome)) {
+        throw new Error('채점 응답을 확인하지 못했습니다. 다시 제출해 주세요.');
+      }
+      if (token) window.dispatchEvent(new Event('learninghistorychange'));
+    } catch (error) {
+      expandStatus.textContent = error.message || '채점 서버에 연결하지 못했습니다. 다시 제출해 주세요.';
+      practiceBusy = false;
+      return;
     }
 
     renderFeedback(evalResult, text, timeSpent);
     practiceBusy = false;
-  }
-
-  // 로컬 즉각 스마트 평가 엔진 (오프라인/GitHub Pages 지원)
-  function localEvaluate(userText, drill) {
-    const norm = userText.toLowerCase();
-    const missedNuances = [];
-
-    if (drill.nuance_checks) {
-      for (const [kw, explanation] of Object.entries(drill.nuance_checks)) {
-        if (!norm.includes(kw.toLowerCase())) {
-          missedNuances.push(explanation);
-        }
-      }
-    }
-
-    let matchedChunks = 0;
-    const groups = drill.acceptable_chunks || [];
-    for (const group of groups) {
-      if (group.some(chunk => norm.includes(chunk.toLowerCase()))) {
-        matchedChunks++;
-      }
-    }
-
-    const ratio = groups.length ? matchedChunks / groups.length : 0;
-    let isCorrect = false;
-    let reason = '';
-
-    if (ratio >= 0.75 && missedNuances.length === 0) {
-      isCorrect = true;
-      reason = '완벽합니다! 실전 인터뷰에서 바로 쓸 수 있는 훌륭하고 자연스러운 문장이에요.';
-    } else if (missedNuances.length > 0) {
-      isCorrect = false;
-      reason = missedNuances.join(' ');
-    } else {
-      isCorrect = false;
-      reason = `핵심 표현이 다소 아쉽습니다. '${drill.hint || drill.target_expression}'을 참고해 보세요.`;
-    }
-
-    return {
-      is_correct: isCorrect,
-      corrected_sentence: drill.reference_answer,
-      short_reason: reason,
-      missed_nuance: missedNuances[0] || null,
-      paraphrasing: drill.paraphrasing || []
-    };
   }
 
   // 피드백 카드 렌더링
@@ -534,7 +501,7 @@
     }
 
     correctedSentence.textContent = res.corrected_sentence || currentDrill.reference_answer;
-    renderFeedbackPoints(res.feedback_points, res.short_reason);
+    renderFeedbackPoints(res.feedback_points, res.short_reason, res.corrections);
 
     if (currentDrill.target_expression && !learnedExpressions.includes(currentDrill.target_expression)) {
       learnedExpressions.push(currentDrill.target_expression);
@@ -621,7 +588,7 @@
     btnToggleFavorite.title = btnToggleFavorite.getAttribute('aria-label');
   }
 
-  function renderFeedbackPoints(points, fallbackReason) {
+  function renderFeedbackPoints(points, fallbackReason, corrections = []) {
     const items = Array.isArray(points) && points.length
       ? points
       : String(fallbackReason || '').split(/\n+/).filter(Boolean);
@@ -632,6 +599,12 @@
       item.textContent = point;
       feedbackReason.appendChild(item);
     });
+    if (Array.isArray(corrections)) for (const correction of corrections.slice(0, 3)) {
+      if (!correction || typeof correction.expression !== 'string' || typeof correction.suggested !== 'string') continue;
+      const item = document.createElement('p'); item.className = 'feedback-point';
+      item.textContent = `${correction.expression} → ${correction.suggested}${correction.reason ? ` · ${correction.reason}` : ''}`;
+      feedbackReason.appendChild(item);
+    }
   }
 
   // 10. 오답 노트 관리
@@ -745,4 +718,13 @@
     if (!localStorage.getItem('jwt')) init();
   });
   window.addEventListener('learninghistoryreset', () => window.location.reload());
+  window.addEventListener('learningsettingschange', event => {
+    settings = {...settings, level: event.detail.level, topic: event.detail.topic};
+    renderSettings();
+  });
+  window.addEventListener('learningreviewrestore', event => { pendingReview = event.detail; });
+  window.addEventListener('practicemodechange', event => {
+    if (event.detail === 'writing' && !currentDrill && !practiceBusy) init();
+    else if (event.detail !== 'writing') stopTimer();
+  });
 })();

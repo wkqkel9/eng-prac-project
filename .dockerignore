@@ -8,4 +8,6 @@ __pycache__
 _site
 models
 data/agent.db
+data/*.db*
+test-results
 vendor

@@ -1,6 +1,7 @@
 -- Run this in the Supabase SQL Editor.
 -- Auth identifies the learner; RLS keeps every learner's progress private.
--- This service has no A/B feature gate. Never expose a service-role key.
+-- Optional member feature overrides and reports are defined in learning.sql.
+-- Never expose a service-role key.
 
 create table if not exists public.learner_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -30,6 +31,7 @@ alter table public.drill_history add column if not exists feedback_points jsonb;
 alter table public.drill_history add column if not exists missed_nuance text;
 alter table public.drill_history add column if not exists outcome text;
 alter table public.drill_history add column if not exists target_expression text;
+alter table public.drill_history add column if not exists corrections jsonb not null default '[]'::jsonb;
 create index if not exists drill_history_user_created_idx on public.drill_history (user_id, created_at desc);
 
 create table if not exists public.expression_progress (

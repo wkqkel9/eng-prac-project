@@ -4,6 +4,8 @@ from difflib import SequenceMatcher
 import math
 from pathlib import Path
 import re
+import os
+from compare import cosine_similarity
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "grammar_guide.txt"
@@ -16,6 +18,9 @@ class SearchIndex:
     term_counts: tuple[Counter, ...]
     document_frequency: Counter
     average_length: float
+    vectors: tuple = ()
+    encoder: object = None
+    backend: str = "lexical"
 
 
 def load_notes(path=DATA_PATH):
@@ -44,14 +49,23 @@ def _terms(text):
     return terms
 
 
-def prepare_index(path=DATA_PATH):
+def prepare_index(path=DATA_PATH, backend=None, encoder=None):
     notes = load_notes(path)
+    backend = backend or os.getenv("SEARCH_BACKEND", "embedding")
+    if backend not in ("embedding", "lexical"):
+        raise ValueError("지원하지 않는 검색 방식입니다.")
     counts = tuple(Counter(_terms(note)) for note in notes)
     document_frequency = Counter()
     for item in counts:
         document_frequency.update(item.keys())
     average_length = sum(map(len, counts)) / len(counts) if counts else 0.0
-    return SearchIndex(tuple(notes), counts, document_frequency, average_length)
+    vectors = ()
+    if backend == "embedding":
+        if encoder is None:
+            from embed import get_model
+            encoder = get_model()
+        vectors = tuple(encoder.encode(notes)) if notes else ()
+    return SearchIndex(tuple(notes), counts, document_frequency, average_length, vectors, encoder, backend)
 
 
 def _bm25(query_terms, counts, document_frequency, document_count, average_length):
@@ -73,6 +87,19 @@ def _bm25(query_terms, counts, document_frequency, document_count, average_lengt
 def search(question, index=None, top_k=3):
     if index is None:
         index = prepare_index()
+    if index.backend == "embedding":
+        vector = index.encoder.encode(question)
+        # Dense meaning search plus a lexical boost preserves exact grammar names.
+        query_terms = _terms(question)
+        lexical = [_bm25(query_terms, counts, index.document_frequency, len(index.notes), index.average_length) for counts in index.term_counts]
+        maximum = max(lexical, default=0)
+        scored = []
+        for note, item, word_score in zip(index.notes, index.vectors, lexical):
+            cosine = max(-1.0, min(1.0, cosine_similarity(vector, item)))
+            score = 0.5 * max(0.0, cosine) + 0.5 * word_score / maximum if maximum else cosine
+            scored.append((score, note))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return scored[:max(0, top_k)]
     query_terms = _terms(question)
     normalized_question = _normalize(question)
     document_count = len(index.notes)
@@ -107,7 +134,7 @@ def build_rag_prompt(question, results):
 
 def run_search():
     index = prepare_index()
-    print("가벼운 문법 검색을 시작합니다. 끝내려면 '그만'을 입력하세요.")
+    print(f"문법 검색 ({index.backend})을 시작합니다. 끝내려면 '그만'을 입력하세요.")
     while True:
         question = input("질문: ").strip()
         if question == "그만":

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f9f8f5">
-  <meta name="description" content="한글 상황을 보고 영어 문장을 쓰고 AI 피드백을 받는 실전 영작 훈련, typing.">
-  <title>typing — 실전 영작 훈련</title>
+  <meta name="description" content="영작, 영어 면접 상황 시뮬레이션, AWS 공식 글 읽기와 번역을 한곳에서 연습하는 typing.">
+  <title>typing — 영작 · 면접 · AWS 읽기</title>
   <link rel="stylesheet" href="./app/css/site.css">
 </head>
 <body>
@@ -34,15 +34,26 @@
       <div class="links">
         <a class="learning-nav-link" data-learning-link="history" href="#learning-history" hidden>학습 기록</a>
         <a class="learning-nav-link" data-learning-link="analysis" href="#learning-analysis" hidden>학습 분석</a>
+        <a class="learning-nav-link" data-learning-link="admin" href="#learning-admin" hidden>관리자</a>
         <button id="authBtn" class="auth-nav-btn">로그인</button>
       </div>
     </nav>
 
     <main>
-      <section class="practice-lead" aria-labelledby="mainPracticeTitle">
+      <section class="mode-overview" aria-labelledby="practiceModesTitle">
+        <div class="eyebrow">Write. Interview. Read.</div>
+        <h1 id="practiceModesTitle">내 영어를 써 볼 세 가지 방법.</h1>
+        <p>짧게 영작하고, 면접에 답하고, AWS 기술 글을 직접 읽어 보세요.</p>
+      </section>
+      <nav class="practice-modes" aria-label="연습 기능 선택">
+        <a href="#writing" data-mode-link="writing" aria-current="page"><span>01</span><strong>영작</strong><small>한글 상황을 내 영어로</small></a>
+        <a href="#interview" data-mode-link="interview"><span>02</span><strong>면접 상황 시뮬레이션</strong><small>답변과 꼬리 질문으로 연습</small></a>
+        <a href="#aws-reading" data-mode-link="aws-reading"><span>03</span><strong>AWS 글 읽고 번역하기</strong><small>공식 원문과 기술 표현 익히기</small></a>
+      </nav>
+      <section class="practice-lead" data-practice-mode="writing" aria-labelledby="mainPracticeTitle">
         <div class="practice-lead-head">
           <div class="eyebrow">A little practice. Real English.</div>
-          <h1 id="mainPracticeTitle">실전 상황을,<br><span>내 영어로 표현해보세요.</span></h1>
+          <h2 id="mainPracticeTitle">실전 상황을,<br><span>내 영어로 표현해보세요.</span></h2>
           <p>한글 상황을 보고 60초 안에 영어 문장을 작성합니다. 답안을 제출하면 교정 피드백을 받고 다음 상황으로 이어집니다.</p>
         </div>
 
@@ -55,7 +66,7 @@
           </div>
         </section>
 
-        <main id="practiceContent" class="practice-card demo" hidden>
+        <div id="practiceContent" class="practice-card demo" hidden>
           <div class="practice-status">
             <span id="progressText">체험 0/10문장</span>
             <div class="practice-status-actions">
@@ -64,6 +75,12 @@
             </div>
           </div>
           <section class="writing-workspace" aria-label="영작 훈련">
+            <form id="writingPreferencesForm" class="writing-preferences">
+              <label for="writingTopic">주제<input id="writingTopic" maxlength="100" required value="auto" placeholder="auto 또는 원하는 상황"></label>
+              <label for="writingLevel">난이도<select id="writingLevel"><option value="auto">자동 조절</option><option>A2</option><option>B1</option><option>B1+</option><option>B2</option><option>B2+</option></select></label>
+              <button type="submit" class="drill-pill-btn">적용</button>
+            </form>
+            <p id="writingSettingsMessage" class="mode-progress" role="status" aria-live="polite"></p>
             <p id="trainingSettings" aria-live="polite">일반 연습 · 난이도 자동 · 주제 자동 — 챗봇에서 바꿀 수 있어요.</p>
             <div class="korean-prompt" id="koreanPrompt">AI가 실전 상황을 준비하고 있습니다...</div>
             <form id="expandForm">
@@ -85,7 +102,7 @@
               <span class="status" id="expandStatus" role="status">입력창을 눌러 시작 · Enter로 즉시 채점</span>
             </form>
           </section>
-        </main>
+        </div>
 
         <div id="summaryModal" class="practice-overlay" hidden>
           <div class="summary-modal-card">
@@ -102,12 +119,58 @@
         </div>
       </section>
 
+      <section class="mode-section" data-practice-mode="interview" id="interviewMode" hidden aria-labelledby="interviewTitle">
+        <div class="mode-heading"><div class="eyebrow">Interview practice</div><h2 id="interviewTitle">면접 상황 시뮬레이션</h2><p>영어로 내 경험을 설명하고, 답변에 이어지는 꼬리 질문에 대응해 보세요. 실제 AWS 채용 면접을 재현하거나 채용 결과를 예측하는 서비스는 아닙니다.</p></div>
+        <div class="mode-workspace">
+          <aside class="learning-card mode-sidebar">
+            <form id="interviewStartForm" class="learning-form">
+              <label for="interviewScenario">면접 상황</label><select id="interviewScenario"><option value="general">일반 영어 면접</option><option value="dco">AWS · 데이터센터 운영 면접</option><option value="behavioral">경험 · 협업 면접</option></select>
+              <label for="interviewLength">연습 길이</label><select id="interviewLength"><option value="3">3개 질문 · 짧게 연습</option><option value="5">5개 질문 · 깊게 연습</option></select>
+              <button type="submit" class="button" id="btnStartInterview">새 면접 시작</button>
+            </form>
+            <p class="mode-save-note" data-mode-save-note>로그인하면 계정별 기록을 남깁니다. 비로그인 기록은 이 브라우저의 임시 연결로 유지됩니다.</p>
+            <p class="mode-save-note">AI 피드백 사용 시 입력한 답변과 면접 대화가 AI 제공자에게 전송됩니다.</p>
+            <h3>최근 면접</h3><div id="interviewHistory"><p>아직 면접 기록이 없습니다.</p></div>
+          </aside>
+          <div class="learning-card interview-room">
+            <p id="interviewMessage" role="status" aria-live="polite">면접 상황과 질문 수를 고르고 시작하세요.</p>
+            <div id="interviewProgress" class="mode-progress"></div>
+            <div id="interviewTranscript" aria-label="면접 질문과 내 답변"></div>
+            <section id="interviewCurrent" hidden>
+              <h3 id="interviewQuestion" lang="en"></h3>
+              <form id="interviewAnswerForm" class="learning-form"><label for="interviewAnswer">내 영어 답변</label><textarea id="interviewAnswer" lang="en" rows="6" maxlength="4000" required placeholder="내 경험과 행동을 영어로 설명해 보세요."></textarea><div class="learning-actions"><button class="button" type="submit" id="btnAnswerInterview">답변하고 다음 질문</button><button type="button" id="btnFinishInterview">여기서 면접 마치기</button></div></form>
+            </section>
+            <section id="interviewSummary" hidden aria-labelledby="interviewSummaryTitle"><h3 id="interviewSummaryTitle">이번 면접 돌아보기</h3><div id="interviewSummaryBody"></div><button id="btnRetryInterview" class="drill-pill-btn" type="button">같은 상황으로 다시 연습</button></section>
+          </div>
+        </div>
+      </section>
+      <section class="mode-section" data-practice-mode="aws-reading" id="awsReadingMode" hidden aria-labelledby="awsReadingTitle">
+        <div class="mode-heading"><div class="eyebrow">Read AWS in English</div><h2 id="awsReadingTitle">AWS 글 읽고 번역하기</h2><p>AWS 공개 문서의 여러 문장과 문단을 읽고 직접 한국어로 옮겨 보세요. 문장 사이의 연결과 기술 표현까지 함께 익힙니다.</p></div>
+        <div class="mode-workspace">
+          <aside class="learning-card mode-sidebar"><label for="awsCategory">읽을 분야</label><select id="awsCategory"><option value="all">전체 분야</option><option>컴퓨팅</option><option>스토리지</option><option>네트워크</option><option>보안</option><option>운영</option></select><div id="awsArticleList" class="article-list"></div><h3>최근 번역</h3><div id="translationHistory"><p>아직 번역 기록이 없습니다.</p></div></aside>
+          <div class="learning-card reading-room">
+            <p id="awsMessage" role="status" aria-live="polite">AWS 자료를 불러오는 중입니다…</p>
+            <div id="awsReader" hidden>
+              <p id="awsArticleMeta" class="mode-progress"></p><h3 id="awsArticleTitle"></h3>
+              <a id="awsSourceLink" target="_blank" rel="noopener noreferrer">AWS 공식 원문에서 전체 글 읽기 ↗</a>
+              <a id="awsLatestSourceLink" class="reading-current-source" target="_blank" rel="noopener noreferrer">AWS 최신 문서 ↗</a>
+              <blockquote id="awsExcerpt" lang="en" class="aws-excerpt"></blockquote>
+              <details class="reading-attribution"><summary>읽기 자료 출처</summary><p id="awsAttribution"></p><a id="awsLicenseLink" target="_blank" rel="noopener noreferrer">자료 이용 조건 ↗</a></details>
+              <details class="reading-hints"><summary>핵심 용어와 읽기 힌트</summary><dl id="awsTerms"></dl><p id="awsReadingFocus"></p></details>
+              <form id="awsTranslationForm" class="learning-form"><label for="awsTranslation">내 한국어 번역</label><textarea id="awsTranslation" rows="5" maxlength="4000" required placeholder="원문의 뜻을 내 말로 옮겨 보세요. 참고 번역은 제출 후에 보여요."></textarea><button class="button" id="btnCompareTranslation" type="submit">번역 제출하고 비교하기</button></form>
+              <p class="mode-save-note">AI 피드백 사용 시 원문과 입력한 번역이 AI 제공자에게 전송됩니다.</p>
+              <section id="awsTranslationResult" hidden aria-live="polite"></section>
+              <button id="btnNextAwsArticle" type="button" class="drill-pill-btn">다음 글 읽기 →</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="project-intro" aria-labelledby="serviceTitle">
         <div class="intro-heading">
           <div class="eyebrow">How it works</div>
           <h2 id="serviceTitle">기능과 동작 방식</h2>
         </div>
-        <p class="project-lead">한글 상황을 영어로 써 보고, 피드백을 받아 다음 문제에 적용합니다. 연습 문제를 만들고, 챗봇의 요청을 처리하고, 내 기록에서 복습할 표현을 찾는 데 각각 다른 기술을 사용합니다.</p>
+        <p class="project-lead">한글 상황을 영어로 쓰는 영작, 내 경험을 답하는 면접 시뮬레이션, AWS 공식 글을 읽고 한국어로 옮기는 번역을 연습합니다. 각 활동의 답변과 피드백을 다시 열어 볼 수 있습니다.</p>
         <div class="service-detail">
           <section>
             <h3>실전 영작과 AI 교정</h3>
@@ -283,12 +346,28 @@
       </section>
 
       <section class="learning-section" id="learning-analysis" data-learning-section="analysis" hidden aria-labelledby="analysisTitle">
-        <div class="learning-heading"><div class="eyebrow">Learning report</div><h2 id="analysisTitle">학습 분석</h2><p>저장된 연습 기록을 바탕으로 현재 학습 흐름을 살펴봐요.</p></div>
+        <div class="learning-heading"><div class="eyebrow">Learning report</div><h2 id="analysisTitle">학습 분석</h2><p>영작·면접·AWS 번역에서 저장된 기록과 교정 표현을 함께 살펴봐요.</p></div>
         <div class="analysis-stats" id="analysisStats"></div>
+        <section class="learning-card" aria-labelledby="modeChartTitle"><h3 id="modeChartTitle">학습 활동과 교정 표현</h3><div id="reportCharts" class="report-charts"><p>보고서를 만들면 세 가지 학습 기록을 차트로 볼 수 있어요.</p></div></section>
         <div class="analysis-details">
           <section><h3>다시 살펴볼 표현</h3><div id="weakExpressions"></div></section>
           <section><h3>최근 정답률 흐름</h3><div id="recentTrend"></div></section>
         </div>
+        <section class="learning-card" aria-labelledby="reportTitle">
+          <div class="learning-card-head"><h3 id="reportTitle">나의 학습 보고서</h3><button id="btnGenerateReport" class="button" type="button">보고서 만들기</button></div>
+          <p>최근 학습 기록의 수치와 근거를 확인하고, 미리 본 내용을 저장하세요.</p>
+          <p id="reportMessage" role="status" aria-live="polite"></p>
+          <div id="savedReport"></div>
+          <div id="reportPreview" hidden></div>
+          <div id="reportDecisions" class="learning-actions" hidden><button id="btnApproveReport" class="button" type="button">확인한 보고서 저장</button><button id="btnRejectReport" type="button">취소</button></div>
+          <button id="btnReportReview" class="drill-pill-btn" type="button">추천 표현 복습하기</button>
+        </section>
+      </section>
+
+      <section class="learning-section" id="learning-admin" data-learning-section="admin" hidden aria-labelledby="adminTitle">
+        <div class="learning-heading"><div class="eyebrow">Administration</div><h2 id="adminTitle">관리자 작업 현황</h2><p>기능 실행 상태와 단계만 표시합니다. 학습 답안이나 원문은 포함하지 않습니다.</p></div>
+        <p id="adminMessage" class="learning-message" role="status" aria-live="polite"></p>
+        <div id="adminRuns" class="learning-card" aria-live="polite"></div>
       </section>
     </main>
 
@@ -308,5 +387,8 @@
   <script src="./app/js/chatbot.js" defer></script>
   <script src="./app/js/history.js" defer></script>
   <script src="./app/js/writing.js" defer></script>
+  <script src="./app/js/learning.js" defer></script>
+  <script src="./app/js/admin.js" defer></script>
+  <script src="./app/js/modes.js" defer></script>
 </body>
 </html>

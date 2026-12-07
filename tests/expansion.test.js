@@ -1,27 +1,38 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8'),nodes=new Map(),requests=[];
-function element(){return {children:[],listeners:{},dataset:{},style:{},value:'',textContent:'',hidden:true,scrollTop:0,scrollLeft:0,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(){},addEventListener(k,f){this.listeners[k]=f},focus(){}}}
-const document={querySelector(k){if(!nodes.has(k))nodes.set(k,element());return nodes.get(k)},querySelectorAll(){return []},createElement:element,createDocumentFragment:element,createTextNode(t){return {textContent:t}},addEventListener(){}};
-const context=vm.createContext({document,console,AbortController,Date,setTimeout,clearTimeout,setInterval(){return 1},clearInterval(){},fetch(url,options){return new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))}});
-vm.runInContext(fs.readFileSync('app/js/writing.js','utf8'),context);
-const run=s=>vm.runInContext(s,context),flush=()=>new Promise(r=>setImmediate(r));
-(async()=>{
- run('startPractice();expandInput.value="I read a book";submitExpansionAnswer()');assert.equal(run('round'),1);assert.equal(requests.length,0);
- for(const text of ['I gonna read a book','I raed books','read books','', '나는 책을 읽는다']){
-  run(`expandInput.value=${JSON.stringify(text)};submitExpansionAnswer()`);await flush();
-  assert.equal(run('feedback.hidden'),true);assert.equal(JSON.parse(requests.at(-1).options.body).text,text);
- }
- const beforeDuplicate=requests.length;run('submitExpansionAnswer()');await flush();assert.equal(requests.length,beforeDuplicate);
- const latest=requests.at(-1);latest.resolve({ok:true,json:async()=>({kind:'error',label:'틀린 표현',hint:'현재 시제로 바꿔보세요.',target:null,range:null,meaning:'읽는다'})});await flush();await flush();assert.equal(run('feedback.dataset.kind'),'error');
- const beforeCache=requests.length;run('submitExpansionAnswer()');await flush();assert.equal(requests.length,beforeCache);assert.equal(run('feedback.dataset.kind'),'error');
- requests[0].resolve({ok:true,json:async()=>({kind:'correct',label:'정답',hint:'정답입니다.'})});await flush();assert.equal(run('round'),1);
- run('expandInput.value="another answer";submitExpansionAnswer()');await flush();run('expandInput.value="edited answer";expandInput.listeners.input()');requests.at(-1).resolve({ok:true,json:async()=>({kind:'correct',label:'정답',hint:'정답입니다.'})});await flush();assert.equal(run('round'),1);assert.equal(run('feedback.hidden'),true);
- run('submitExpansionAnswer()');await flush();requests.at(-1).reject(new Error('offline'));await flush();await flush();assert.equal(run('feedback.dataset.kind'),'unavailable');assert(run('document.querySelector("#feedbackReason").textContent').includes('다시 시도'));
- run('submitExpansionAnswer()');await flush();requests.at(-1).resolve({ok:true,json:async()=>({kind:'correct',label:'정답',hint:'정답입니다.'})});await flush();await flush();assert.equal(run('round'),2);
- run('expandInput.value="stale first";submitExpansionAnswer()');await flush();const stale=requests.at(-1);
- run('expandInput.value="fresh second";submitExpansionAnswer()');await flush();const activeCount=requests.length;
- stale.resolve({ok:true,json:async()=>({kind:'correct',label:'정답',hint:'정답입니다.'})});await flush();await flush();run('submitExpansionAnswer()');await flush();assert.equal(requests.length,activeCount);
- requests.at(-1).resolve({ok:true,json:async()=>({kind:'error',label:'틀린 표현',hint:'현재 시제로 바꾸세요.'})});await flush();await flush();
- assert(!html.includes('function assessAnswer('));assert(!html.includes('function phraseFindings('));
- console.log('AI-only assessment, accepted answers, empty input, stale response, editing, failure and AI-correct advancement passed');
-})().catch(e=>{console.error(e);process.exitCode=1});
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const nodes = new Map(), events = {}, requests = [], storage = new Map();
+function element() { return {value: '', textContent: '', hidden: true, dataset: {}, style: {setProperty() {}},
+  listeners: {}, addEventListener(k, fn) {this.listeners[k] = fn;}, setAttribute() {}, focus() {},
+  scrollIntoView() {}, replaceChildren() {}, appendChild() {}, classList: {toggle() {}}}; }
+function node(id) {if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id);}
+let assessment = 'offline';
+const context = vm.createContext({
+  document: {querySelector: node, createElement: element},
+  window: {addEventListener(k, fn) {events[k] = fn;}, dispatchEvent() {}},
+  localStorage: {getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v)},
+  location: {hash: ''}, console, Date, Event: function() {}, setInterval() {}, clearInterval() {},
+  fetch: async (url, options) => {
+    requests.push({url, body: JSON.parse(options.body)});
+    if (url === '/api/generate_question') return {ok: true, json: async () => ({korean: '나는 집으로 갔다.', reference_answer: 'I went home.'})};
+    if (assessment === 'offline') throw new Error('채점 서버에 연결하지 못했습니다. 다시 제출해 주세요.');
+    return {ok: true, json: async () => ({outcome: 'correct', is_correct: true, corrected_sentence: 'I went home.', feedback_points: ['잘 표현했어요.']})};
+  },
+});
+vm.runInContext(fs.readFileSync('app/js/writing.js', 'utf8'), context);
+const flush = async () => {await new Promise(resolve => setImmediate(resolve));};
+(async () => {
+  await events.DOMContentLoaded();
+  assert.equal(node('#koreanPrompt').textContent, '나는 집으로 갔다.');
+  node('#expandForm').listeners.submit({preventDefault() {}}); await flush();
+  assert.equal(requests.filter(r => r.url === '/api/assess').length, 0, 'empty answer never graded');
+  node('#expandInput').value = 'I went home.';
+  node('#expandForm').listeners.submit({preventDefault() {}}); await flush();
+  assert.match(node('#expandStatus').textContent, /다시 제출/);
+  assert.equal(node('#feedbackContainer').hidden, true, 'outage must never become a wrong answer');
+  assert.equal(node('#expandInput').value, 'I went home.', 'outage preserves the answer');
+  assessment = 'correct';
+  node('#expandForm').listeners.submit({preventDefault() {}}); await flush();
+  assert.equal(node('#feedbackTitle').textContent, '정답');
+  assert.equal(node('#feedbackContainer').hidden, false);
+  assert.equal(node('#correctedSentence').textContent, 'I went home.');
+  console.log('Writing: empty input, outage preserves answer without grading, successful retry passed');
+})().catch(error => {console.error(error); process.exitCode = 1;});

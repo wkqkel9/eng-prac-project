@@ -6,6 +6,9 @@
 __pycache__/
 *.pyc
 /data/agent.db
+/data/learning.db*
+/data/review.db*
+/test-results/
 /models/
 .DS_Store
 

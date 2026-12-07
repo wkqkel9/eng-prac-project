@@ -3,7 +3,13 @@ services:
     build: .
     ports:
       - "8000:8000"
+    volumes:
+      - ./data:/app/data
     environment:
+      LEARNING_STORE: ${LEARNING_STORE:-supabase}
+      SEARCH_BACKEND: ${SEARCH_BACKEND:-embedding}
+      PRACTICE_API_BASE_URL: ${PRACTICE_API_BASE_URL:-}
+      DISABLED_LEARNING_FEATURES: ${DISABLED_LEARNING_FEATURES:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_BACKUP_API_KEY: ${GEMINI_BACKUP_API_KEY:-}

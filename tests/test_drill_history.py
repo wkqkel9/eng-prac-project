@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import server
 
@@ -75,6 +75,7 @@ class DrillHistoryTest(unittest.TestCase):
         handler = self.make_handler()
         response = {}
         calls = []
+        handler._learning_service = Mock()
         handler._send_json = lambda status, payload: response.update(status=status, payload=payload)
         with patch("server._auth_user", return_value="user-123"):
             with patch("server._supabase", side_effect=lambda path, **kwargs: calls.append((path, kwargs))):
