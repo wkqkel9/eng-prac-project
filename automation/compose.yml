@@ -31,7 +31,7 @@ services:
       - n8n-state:/home/node/.n8n
       - ./aws-reading.n8n.json:/workflows/aws-reading.n8n.json:ro
       - ./aws-daily-review.n8n.json:/workflows/aws-daily-review.n8n.json:ro
-      - ./aws-review-gmail.n8n.json:/workflows/aws-review-gmail.n8n.json:ro
+      - ./aws-review-discord.n8n.json:/workflows/aws-review-discord.n8n.json:ro
 secrets:
   inbox_key:
     file: ${AWS_MONITOR_STATE_DIR:-${HOME}/.local/state/my-agent-aws-monitor}/inbox.key

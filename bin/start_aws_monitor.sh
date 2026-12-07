@@ -46,8 +46,12 @@ PY
     compose run --rm -T n8n import:workflow --input=/workflows/aws-daily-review.n8n.json
     compose run --rm -T n8n publish:workflow --id=AwsDailyReview7
     workflows=$(compose run --rm -T n8n list:workflow)
-    if ! grep -q '^AwsReviewGmail|' <<< "$workflows"; then
-        compose run --rm -T n8n import:workflow --input=/workflows/aws-review-gmail.n8n.json
+    active_workflows=$(compose run --rm -T n8n list:workflow --active=true)
+    if grep -q '^AwsReviewGmail|' <<< "$active_workflows"; then
+        compose run --rm -T n8n unpublish:workflow --id=AwsReviewGmail
+    fi
+    if ! grep -q '^AwsReviewDiscord|' <<< "$workflows"; then
+        compose run --rm -T n8n import:workflow --input=/workflows/aws-review-discord.n8n.json
     fi
 fi
 compose up -d n8n

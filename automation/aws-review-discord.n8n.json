@@ -1,0 +1,190 @@
+{
+  "id": "AwsReviewDiscord",
+  "name": "AWS 글 검토 · Discord 알림",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d4f23c6d-6755-49b0-b83f-916554f22f9a",
+      "name": "1분마다",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "99f951f3-7890-4996-a643-48a053c3ca3b",
+      "name": "검토 작업 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/discord-next",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      }
+    },
+    {
+      "id": "c4ea79ab-f873-4d37-8a6b-bdf8e5de2aa8",
+      "name": "알림을 보낼 목록이 있나요?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bef2a92c-09de-4ab0-ab76-c6960184be43",
+              "leftValue": "={{ $json.job !== null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "0686268d-0b41-45c0-bb23-1227897298e0",
+      "name": "Discord 검토 알림 발송",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ \"**AWS 글 검토 요청**\\n\" + $json.job.day + \" · 후보 \" + $json.job.count + \"개\\n[관리자 검토 열기](http://127.0.0.1:8000/#learning-admin-aws)\\n관리자 화면에서 글을 선택하고 **검토 제출**을 눌러 주세요.\" }}",
+        "options": {
+          "wait": true,
+          "flags": [
+            "SUPPRESS_EMBEDS"
+          ]
+        }
+      }
+    },
+    {
+      "id": "4f4f98a0-4efa-4b5e-9cb5-d9ccdabdb084",
+      "name": "Discord 발송 기록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/discord-sent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({revision: $(\"검토 작업 조회\").first().json.job.revision}) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "1분마다": {
+      "main": [
+        [
+          {
+            "node": "검토 작업 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검토 작업 조회": {
+      "main": [
+        [
+          {
+            "node": "알림을 보낼 목록이 있나요?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "알림을 보낼 목록이 있나요?": {
+      "main": [
+        [
+          {
+            "node": "Discord 검토 알림 발송",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Discord 검토 알림 발송": {
+      "main": [
+        [
+          {
+            "node": "Discord 발송 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 45
+  }
+}

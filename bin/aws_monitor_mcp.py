@@ -24,7 +24,6 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 
 from aws_daily_review import ReviewQueue, collect_articles, daily_practice_article, signed_resume_path, today, valid_execution
 from aws_monitor_store import Inbox
-from aws_review_gmail import GmailReviews
 from aws_reading_watch import CATALOG, Observation, load_sources, observe_sources
 
 HOSTS = ("localhost", "127.0.0.1", "aws-monitor")
@@ -163,7 +162,7 @@ async def aws_reviews(request):
             result = await asyncio.to_thread(queue.overview, request.query_params.get("day"))
         else:
             action = request.path_params["action"]
-            payload = json.loads(await read_body(request, 128 * 1024 if action == "gmail-check" else 4096))
+            payload = json.loads(await read_body(request, 4096))
             if not isinstance(payload, dict):
                 raise ValueError("Invalid review payload")
             day = payload.get("day")
@@ -216,22 +215,11 @@ async def aws_reviews(request):
             elif action == "complete":
                 selected = await asyncio.to_thread(queue.complete, day, payload.get("execution"))
                 result = {"day": day, "selected": selected}
-            elif action == "gmail-next":
-                address = payload.get("address")
-                job = await asyncio.to_thread(GmailReviews(queue).next_job, address) if address else None
-                result = {"job": job}
-            elif action == "gmail-sent":
-                await asyncio.to_thread(GmailReviews(queue).record_sent,
-                                        payload.get("address"), payload.get("revision"),
-                                        payload.get("thread"), payload.get("sent_message"))
+            elif action == "discord-next":
+                result = {"job": await asyncio.to_thread(queue.next_discord_notice)}
+            elif action == "discord-sent":
+                await asyncio.to_thread(queue.mark_discord_notified, payload.get("revision"))
                 result = {"recorded": True}
-            elif action == "gmail-check":
-                decision = await asyncio.to_thread(GmailReviews(queue).check_replies,
-                                                   payload.get("address"), payload.get("revision"),
-                                                   payload.get("thread"), payload.get("messages"))
-                if decision and not decision["completed"]:
-                    await asyncio.to_thread(wake_review, decision["execution"], decision["resume_path"])
-                result = {"submitted": decision is not None}
             elif action == "retry":
                 executions = await asyncio.to_thread(queue.waiting_for_completion)
                 results = await asyncio.gather(*(asyncio.to_thread(wake_review, *item) for item in executions))

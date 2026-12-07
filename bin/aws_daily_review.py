@@ -133,8 +133,11 @@ class ReviewQueue:
                     resume_path TEXT
                 )
             """)
-            if not any(column["name"] == "resume_path" for column in db.execute("PRAGMA table_info(aws_daily_reviews)")):
+            columns = {column["name"] for column in db.execute("PRAGMA table_info(aws_daily_reviews)")}
+            if "resume_path" not in columns:
                 db.execute("ALTER TABLE aws_daily_reviews ADD COLUMN resume_path TEXT")
+            if "discord_notified" not in columns:
+                db.execute("ALTER TABLE aws_daily_reviews ADD COLUMN discord_notified INTEGER NOT NULL DEFAULT 0")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS aws_review_publications (
                     day TEXT PRIMARY KEY,
@@ -269,6 +272,21 @@ class ReviewQueue:
                 raise ValueError("Review already submitted")
         return {"execution": row["execution"], "selected": selected, "completed": row["completed_at"] is not None,
                 "resume_path": row["resume_path"]}
+
+    def next_discord_notice(self):
+        with closing(self.connect()) as db:
+            row = db.execute("""
+                SELECT day, execution, articles FROM aws_daily_reviews
+                WHERE selected IS NULL AND discord_notified = 0 ORDER BY day LIMIT 1
+            """).fetchone()
+        if row is None:
+            return None
+        return {"day": row["day"], "revision": row["execution"], "count": len(json.loads(row["articles"]))}
+
+    def mark_discord_notified(self, revision):
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE aws_daily_reviews SET discord_notified = 1 WHERE execution = ?",
+                       (valid_execution(revision),))
 
     def waiting_for_completion(self):
         with closing(self.connect()) as db:
