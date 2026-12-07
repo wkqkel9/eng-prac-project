@@ -63,6 +63,9 @@ server._call_llm_json = llm
 
 
 class FixtureHandler(server.AgentHandler):
+    def _uses_supabase_training(self, user):
+        return bool(user and user == auth(self))
+
     def _learning_service(self):
         user = auth(self)
         if not user:
