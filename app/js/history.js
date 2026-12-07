@@ -3,13 +3,16 @@
   const sections = [...document.querySelectorAll('[data-learning-section]')];
   const historyList = document.querySelector('#historyList');
   const historyMessage = document.querySelector('#historyMessage');
-  const analysisStats = document.querySelector('#analysisStats');
-  const weakExpressions = document.querySelector('#weakExpressions');
-  const recentTrend = document.querySelector('#recentTrend');
   const filterButtons = [...document.querySelectorAll('[data-history-filter]')];
   const resetHistoryButton = document.querySelector('#btnResetHistory');
+  const learningGroup = document.querySelector('#sidebarLearningGroup');
+  const adminGroup = document.querySelector('#sidebarAdminGroup');
+  const sidebarToggle = document.querySelector('#sidebarToggle');
+  const sidebarClose = document.querySelector('#sidebarClose');
+  const sidebarOverlay = document.querySelector('#sidebarOverlay');
+  const mobileCurrentView = document.querySelector('#mobileCurrentView');
 
-  if (!historyList || !historyMessage || !analysisStats || !weakExpressions || !recentTrend) return;
+  if (!historyList || !historyMessage) return;
 
   let records = [];
   let activeFilter = 'all';
@@ -17,30 +20,96 @@
   let isLoading = false;
   let requestGeneration = 0;
 
+  const VIEW_LABELS = {
+    writing: '영작',
+    'aws-reading': 'AWS 글 읽고 번역하기',
+    interview: '면접 상황 시뮬레이션',
+    intro: '소개',
+    history: '학습 기록',
+    analysis: '학습 분석',
+    notebook: '오답노트',
+    'admin-report': '관리자 · 운영 보고서',
+    'admin-aws': '관리자 · AWS 글 검토',
+    'admin-runs': '관리자 · 실행 로그',
+  };
+
   function isLoggedIn() {
     return Boolean(localStorage.getItem('jwt'));
   }
 
-  function setLearningView(view) {
-    const loggedIn = isLoggedIn();
-    document.body.classList.toggle('learning-view-active', Boolean(loggedIn && view));
-    document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture, main > .mode-overview, main > .practice-modes, main > .mode-section').forEach((section) => {
-      section.hidden = Boolean(loggedIn && view);
-    });
-    for (const link of navLinks) {
-      link.hidden = !loggedIn || link.dataset.learningLink === 'admin' && !window.masterAccess;
-      link.setAttribute('aria-current', loggedIn && link.dataset.learningLink === view ? 'page' : 'false');
+  function setSidebarOpen(open) {
+    document.body.classList.toggle('sidebar-open', open);
+    if (sidebarOverlay) sidebarOverlay.hidden = !open;
+    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', String(open));
+  }
+  window.closeAppSidebar = () => setSidebarOpen(false);
+  window.openAppSidebar = () => setSidebarOpen(true);
+
+  sidebarToggle?.addEventListener('click', () => {
+    setSidebarOpen(!document.body.classList.contains('sidebar-open'));
+  });
+  sidebarClose?.addEventListener('click', () => setSidebarOpen(false));
+  sidebarOverlay?.addEventListener('click', () => setSidebarOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
+      setSidebarOpen(false);
     }
-    for (const section of sections) {
-      section.hidden = !loggedIn || section.dataset.learningSection !== view;
+  });
+
+  function parseLearningRoute(hash = location.hash) {
+    if (!hash || !hash.startsWith('#learning-')) return { view: null, adminSub: null, invalid: false };
+    const rest = hash.slice('#learning-'.length);
+    if (['history', 'analysis', 'notebook'].includes(rest)) {
+      return { view: rest, adminSub: null, invalid: false };
     }
-    if (!view) window.renderPracticeMode?.();
+    if (rest === 'admin') return { view: 'admin', adminSub: 'report', invalid: false };
+    if (rest.startsWith('admin-')) {
+      const sub = rest.slice('admin-'.length);
+      if (['report', 'aws', 'runs'].includes(sub)) {
+        return { view: 'admin', adminSub: sub, invalid: false };
+      }
+    }
+    return { view: null, adminSub: null, invalid: true };
   }
 
+  window.updateMobileHeaderLabel = () => {
+    if (!mobileCurrentView) return;
+    const loggedIn = isLoggedIn();
+    const { view, adminSub } = parseLearningRoute();
+    if (loggedIn && view) {
+      const key = view === 'admin' ? `admin-${adminSub || 'report'}` : view;
+      mobileCurrentView.textContent = VIEW_LABELS[key] || '내 학습';
+      return;
+    }
+    const mode = window.activePracticeMode || 'writing';
+    mobileCurrentView.textContent = VIEW_LABELS[mode] || '영작';
+  };
+
+  function setLearningView(view) {
+    const loggedIn = isLoggedIn();
+    const active = Boolean(loggedIn && view);
+    document.body.classList.toggle('learning-view-active', active);
+    document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture, main > .mode-section').forEach((section) => {
+      section.hidden = active;
+    });
+    if (learningGroup) learningGroup.hidden = !loggedIn;
+    if (adminGroup) adminGroup.hidden = !loggedIn || !window.masterAccess;
+    for (const link of navLinks) {
+      const isAdminLink = link.dataset.learningLink === 'admin';
+      link.hidden = !loggedIn || (isAdminLink && !window.masterAccess);
+      link.setAttribute('aria-current', active && link.dataset.learningLink === view ? 'page' : 'false');
+    }
+    for (const section of sections) {
+      section.hidden = !active || section.dataset.learningSection !== view;
+    }
+    window.renderPracticeMode?.();
+    window.updateMobileHeaderLabel?.();
+  }
+  window.setLearningView = setLearningView;
+
   function viewFromLocation() {
-    const requested = location.hash.replace('#learning-', '');
-    const view = ['history', 'analysis', 'admin'].includes(requested) ? requested : null;
-    if (location.hash.startsWith('#learning-') && !view) {
+    const { view, invalid } = parseLearningRoute();
+    if (invalid) {
       history.replaceState(null, '', '#writing');
       window.activePracticeMode = 'writing';
     }
@@ -51,9 +120,6 @@
     records = [];
     loadedToken = null;
     historyList.replaceChildren();
-    analysisStats.replaceChildren();
-    weakExpressions.replaceChildren();
-    recentTrend.replaceChildren();
     historyMessage.textContent = '';
   }
 
@@ -71,7 +137,6 @@
       records = Array.isArray(payload.history) ? payload.history : [];
       loadedToken = localStorage.getItem('jwt');
       renderHistory();
-      renderAnalysis();
     } catch (error) {
       if (generation === requestGeneration) {
         historyMessage.textContent = error.message || '학습 기록을 불러오지 못했습니다.';
@@ -94,7 +159,7 @@
       if (!response.ok) throw new Error(payload.error || '학습 기록을 초기화하지 못했습니다.');
 
       Object.keys(localStorage).forEach((key) => {
-        if (key === 'wrong_notes' || key === 'favorite_notes' || key.startsWith('training_daily_')) {
+        if (key === 'wrong_notes' || key === 'favorite_notes' || key.startsWith('training_daily_') || key.startsWith('typing_mistake_reviewed_')) {
           localStorage.removeItem(key);
         }
       });
@@ -104,7 +169,6 @@
         filter.setAttribute('aria-pressed', String(filter.dataset.historyFilter === 'all'));
       }
       renderHistory();
-      renderAnalysis();
       historyMessage.textContent = '학습 기록을 초기화했습니다. 새로운 영작부터 다시 기록됩니다.';
       window.dispatchEvent(new Event('learninghistoryreset'));
     } catch (error) {
@@ -205,73 +269,6 @@
     historyList.append(table);
   }
 
-  function addStat(label, value) {
-    const stat = document.createElement('div');
-    stat.className = 'analysis-stat';
-    appendText(stat, 'div', 'analysis-stat-value', value);
-    appendText(stat, 'div', 'analysis-stat-label', label);
-    analysisStats.append(stat);
-  }
-
-  function renderAnalysis() {
-    analysisStats.replaceChildren();
-    weakExpressions.replaceChildren();
-    recentTrend.replaceChildren();
-    if (!records.length) {
-      appendText(analysisStats, 'p', 'analysis-detail-copy', '분석할 학습 기록이 아직 없습니다.');
-      return;
-    }
-
-    const correctCount = records.filter(isCorrect).length;
-    const timedRecords = records.map((record) => Number(record.time_spent)).filter((seconds) => Number.isFinite(seconds) && seconds > 0);
-    const averageSeconds = timedRecords.length
-      ? Math.round(timedRecords.reduce((sum, seconds) => sum + seconds, 0) / timedRecords.length)
-      : null;
-    addStat('완료 문장', `${records.length}개`);
-    addStat(`정답률 · ${records.length}회 기준`, `${Math.round((correctCount / records.length) * 100)}%`);
-    addStat('평균 답변 시간', averageSeconds === null ? '—' : `${averageSeconds}초`);
-
-    const expressionStats = new Map();
-    for (const record of records) {
-      const expression = record.target_expression || record.category;
-      if (!expression) continue;
-      const current = expressionStats.get(expression) || { attempts: 0, misses: 0 };
-      current.attempts++;
-      if (!isCorrect(record)) current.misses++;
-      expressionStats.set(expression, current);
-    }
-    const weak = [...expressionStats.entries()]
-      .filter(([, stats]) => stats.attempts >= 2 && stats.misses > 0)
-      .sort((left, right) => (right[1].misses / right[1].attempts) - (left[1].misses / left[1].attempts))
-      .slice(0, 5);
-    if (!weak.length) {
-      appendText(weakExpressions, 'p', 'analysis-detail-copy', '표현별 기록이 2회 이상 쌓이면 다시 살펴볼 표현을 보여드릴게요.');
-    } else {
-      const list = document.createElement('div');
-      list.className = 'weak-expression-list';
-      for (const [expression, stats] of weak) {
-        const row = document.createElement('div');
-        row.className = 'weak-expression-row';
-        appendText(row, 'span', '', expression);
-        appendText(row, 'span', '', `${stats.misses}/${stats.attempts}회 다시 연습`);
-        list.append(row);
-      }
-      weakExpressions.append(list);
-    }
-
-    if (records.length < 10) {
-      appendText(recentTrend, 'p', 'analysis-detail-copy', '최근 기록의 흐름은 연습 기록이 10회 이상 쌓이면 비교해 보여드릴게요.');
-      return;
-    }
-    const recent = records.slice(0, 5);
-    const previous = records.slice(5, 10);
-    const recentRate = Math.round((recent.filter(isCorrect).length / recent.length) * 100);
-    const previousRate = Math.round((previous.filter(isCorrect).length / previous.length) * 100);
-    const difference = recentRate - previousRate;
-    const direction = difference > 0 ? '올랐어요' : difference < 0 ? '내려갔어요' : '같아요';
-    appendText(recentTrend, 'p', 'analysis-detail-copy', `최근 5회 정답률은 ${recentRate}%, 그 이전 5회는 ${previousRate}%예요. ${Math.abs(difference)}%p ${direction}.`);
-  }
-
   for (const button of filterButtons) {
     button.addEventListener('click', () => {
       activeFilter = button.dataset.historyFilter;
@@ -287,19 +284,23 @@
     link.addEventListener('click', (event) => {
       event.preventDefault();
       if (!isLoggedIn()) return;
-      history.pushState(null, '', link.href);
+      history.pushState(null, '', link.getAttribute('href'));
       setLearningView(link.dataset.learningLink);
+      setSidebarOpen(false);
       window.dispatchEvent(new Event('learningviewchange'));
-      document.querySelector(`[data-learning-section="${link.dataset.learningLink}"]`)?.scrollIntoView({ behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
     });
   }
 
-  const brandLink = document.querySelector('.brand');
-  brandLink?.addEventListener('click', (event) => {
-    event.preventDefault();
-    history.pushState(null, '', location.pathname);
-    window.setPracticeMode?.('writing');
-    setLearningView(null);
+  document.querySelectorAll('.brand').forEach((brandLink) => {
+    brandLink.addEventListener('click', (event) => {
+      event.preventDefault();
+      history.pushState(null, '', '#writing');
+      window.setPracticeMode?.('writing');
+      setLearningView(null);
+      setSidebarOpen(false);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
   });
 
   window.addEventListener('popstate', viewFromLocation);

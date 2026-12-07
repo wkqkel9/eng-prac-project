@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AWS 원문 점검 우편함</title>
+  <style>
+    :root { color-scheme: light; color: #182a35; background: #edf2f3; font: 16px/1.6 system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 48rem); margin: 3rem auto; }
+    h1 { margin: .6rem 0 1rem; font-size: clamp(1.85rem, 5vw, 2.8rem); line-height: 1.2; letter-spacing: -.05em; }
+    h2 { margin: 2rem 0 .7rem; font-size: 1.2rem; }
+    .masthead { border-top: 4px solid #16756b; }
+    .status, article, .empty { background: #fff; border: 1px solid #cddbe0; border-radius: .75rem; padding: 1rem 1.2rem; }
+    .status p, .empty { margin: 0; }
+    .status p + p { margin-top: .25rem; }
+    .pill { display: inline-block; border-radius: .35rem; padding: .1rem .6rem; font-size: .85rem; font-weight: 700; }
+    .current { background: #d8f1e9; color: #185347; }
+    .waiting { background: #e5ecf2; color: #324f67; }
+    .stale, .attention { background: #ffebc9; color: #683b06; }
+    article + article { margin-top: .7rem; }
+    article header { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; justify-content: space-between; }
+    time, .note, .status p { color: #435966; }
+    ul { margin: .75rem 0; padding-left: 1.2rem; }
+    li + li { margin-top: .55rem; }
+    li p { margin: .05rem 0 0; overflow-wrap: anywhere; }
+    a { color: #16665d; text-underline-offset: .16em; font-weight: 650; }
+    form { border-top: 1px solid #d7e1e4; padding-top: .8rem; }
+    label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem; }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    input, button { border-radius: .35rem; min-height: 44px; padding: .45rem .7rem; font: inherit; }
+    input { flex: 1 1 15rem; min-width: 0; color: inherit; border: 1px solid #82939c; }
+    button { border: 1px solid #14574f; background: #14574f; color: white; font-weight: 650; cursor: pointer; }
+    button:hover { background: #0b423b; }
+    :focus-visible { outline: 3px solid #0b7285; outline-offset: 3px; }
+    .note { border-top: 1px solid #d7e1e4; padding-top: .55rem; margin: 0; overflow-wrap: anywhere; }
+    @media (max-width: 420px) { main { width: calc(100% - 1.5rem); margin: 1.5rem auto; } }
+  </style>
+  <script src="/refresh.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead"><h1>AWS 원문 점검 우편함</h1></header>
+    <section class="status" aria-label="자동 점검 상태">
+      <p><span class="pill $state">$label</span></p>
+      <p>마지막 점검 · $last_check</p>
+      <p>$summary</p>
+    </section>
+    <section aria-labelledby="cards-heading">
+      <h2 id="cards-heading">알림 카드</h2>
+      $cards
+    </section>
+  </main>
+</body>
+</html>

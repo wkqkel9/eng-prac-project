@@ -8,9 +8,15 @@ CATEGORIES = [
 ]
 TOPIC_MAX_LENGTH = 100
 LEVELS = ["A2", "B1", "B1+", "B2", "B2+"]
+INTERVIEW_SCENARIOS = ["general", "dco", "behavioral"]
+INTERVIEW_LENGTHS = ["3", "5"]
+READING_CATEGORIES = ["all", "컴퓨팅", "스토리지", "네트워크", "보안", "운영"]
 SETTINGS = {
     "mode": ["wrong", "normal"],
     "level": ["auto", "easier", "harder", *LEVELS],
+    "interview_scenario": INTERVIEW_SCENARIOS,
+    "interview_length": INTERVIEW_LENGTHS,
+    "reading_category": READING_CATEGORIES,
 }
 CLARIFIABLE = ("level", "topic")
 SETTING_PARAMETERS = {
@@ -28,8 +34,10 @@ PASS_THROUGH_TOOL = "pass_to_existing_chat"
 
 FUNCTIONS = {
     "change_practice_settings": (
-        "Change one or more writing practice settings. mode wrong reviews saved incorrect answers; "
-        "mode normal resumes regular drills. Set level or topic only when requested. "
+        "Change one or more practice settings for writing, interview, or AWS reading. "
+        "mode wrong reviews saved incorrect answers; mode normal resumes regular drills. "
+        "Set level, topic, interview_scenario (general/dco/behavioral), interview_length (3/5), "
+        "or reading_category (all/컴퓨팅/스토리지/네트워크/보안/운영) only when requested. "
         "Use ask_for for a level or topic that the user wants to change but has not specified, "
         "and include any settings they did specify. Accept a broad topic or a specific scenario. "
         "Keep the user's concrete details in the topic, omit command wording, and do not infer a narrower topic.",
@@ -111,6 +119,9 @@ SYSTEM_PROMPT = (
     "‘이번 건 패스할래’ or ‘다른 거 풀고 싶어’ also advances. "
     "‘주제와 난이도를 바꾸고 싶어’ sets ask_for to topic and level. "
     "‘조금 쉽게 하고 주제도 바꿔 줘’ sets level to easier and asks for topic. "
+    "‘면접 상황 AWS 데이터센터 운영으로 바꿔 줘’ sets interview_scenario to dco; "
+    "‘면접 5문제로 바꿔 줘’ sets interview_length to 5; "
+    "‘AWS 읽기 보안 분야로 바꿔 줘’ sets reading_category to 보안. "
     "For a pending question, accept short replies such as a level, a relative difficulty, or a topic name. "
     "Treat polite requests like ‘바꿔줄래?’ as actions. Use explain_practice for all questions about this service, "
     "including usage, access, grading, review, navigation, limitations, and unsupported settings. "
@@ -125,6 +136,7 @@ SYSTEM_PROMPT = (
 )
 HELP_TEXT = (
     "‘오답노트로 연습해 줘’, ‘난이도 B2로 바꿔 줘’, ‘여행 주제로 바꿔 줘’, "
+    "‘면접 상황 AWS 데이터센터 운영으로 바꿔 줘’, ‘면접 5문제로 바꿔 줘’, ‘AWS 읽기 보안 분야로 바꿔 줘’, "
     "‘다른 문제로 바꿔 줘’, ‘내가 약한 표현 연습시켜 줘’, ‘훈련 종료’라고 입력할 수 있어요. "
     "난이도는 A2, B1, B1+, B2, B2+를 지원합니다."
 )

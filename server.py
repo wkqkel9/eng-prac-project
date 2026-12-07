@@ -1,3 +1,4 @@
+from hashlib import sha256
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -7,16 +8,17 @@ import random
 import sqlite3
 from contextvars import ContextVar
 from threading import Lock
-from uuid import uuid4
+from uuid import UUID, uuid4
 from http.cookies import SimpleCookie, CookieError
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import quote, unquote, urlparse, parse_qs
+from urllib.parse import quote, unquote, urlparse, parse_qs, urlencode
 
 import bot
 import search as semantic_search
-from learning_service import DocumentStore, LearningService, LearningError, now
-from practice_modes import PracticeModes, SCENARIOS
+from learning_service import AdminReportService, DocumentStore, LearningService, LearningError, now
+from practice_modes import PracticeModes, SCENARIOS, identifier as practice_identifier
+from practice_trial import TRIAL_LIMITS, TRIAL_ROUTES, TrialExhausted, TrialPending, TrialQuota
 from training_commands import (
     CATEGORIES, LEVELS as CEFR_LEVELS, SYSTEM_PROMPT, TOOLS, FOLLOWUP_TOOL, TOPIC_MAX_LENGTH, PASS_THROUGH_TOOL,
     resolve_tool_call, short_clarification_reply, valid_pending, valid_topic,
@@ -263,6 +265,8 @@ class AgentHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _read_json(self):
+        if hasattr(self, '_trial_body'):
+            return self._trial_body
         length = int(self.headers.get("Content-Length", "0"))
         if length > 100_000:
             raise ValueError("Request too large")
@@ -272,6 +276,15 @@ class AgentHandler(SimpleHTTPRequestHandler):
         return json.loads(raw.decode("utf-8"))
 
     def _send_json(self, status, payload):
+        trial = getattr(self, '_trial_context', None)
+        if trial:
+            self._trial_context = None
+            quota, guest, feature, reserved_key = trial
+            success = 200 <= status < 300
+            if reserved_key is not None:
+                quota.finish(guest, feature, reserved_key, success=success)
+            if success:
+                payload = {**payload, "trial": {"feature": feature, **quota.status(guest, feature)}}
         self._response_status = int(status)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -284,6 +297,9 @@ class AgentHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         req_path = unquote(parsed.path)
 
+        if req_path == '/api/practice/trial':
+            self._handle_trial_status()
+            return
         if req_path.startswith('/api/practice/'):
             self._handle_modes(req_path, 'GET', parsed.query)
             return
@@ -293,6 +309,12 @@ class AgentHandler(SimpleHTTPRequestHandler):
             return
         if req_path == "/api/admin/dashboard":
             self._handle_admin_dashboard()
+            return
+        if req_path == "/api/admin/aws-reviews":
+            self._handle_admin_aws_reviews(day=parse_qs(parsed.query).get("day", [None])[0])
+            return
+        if req_path == "/api/admin/run":
+            self._handle_admin_run(parse_qs(parsed.query).get("id", [None])[0])
             return
 
         if req_path == "/api/health":
@@ -315,6 +337,9 @@ class AgentHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         guarded = path in ("/api/training_command", "/api/generate_question", "/api/assess")
+        if path in TRIAL_ROUTES and not self.headers.get("Authorization"):
+            self._handle_guest_practice(*TRIAL_ROUTES[path])
+            return
         if not guarded or not self.headers.get("Authorization"):
             self._dispatch_post()
             return
@@ -349,14 +374,18 @@ class AgentHandler(SimpleHTTPRequestHandler):
             self._handle_modes(parsed.path, 'POST')
             return
         if parsed.path in ("/api/generate_question", "/api/assess"):
-            backend = os.getenv("PRACTICE_API_BASE_URL", "").strip().rstrip("/")
-            has_key = any(os.getenv(name, "").strip() for name in (
-                "GROQ_API_KEY", "GEMINI_API_KEY", "GEMINI_BACKUP_API_KEY", "NVIDIA_NIM_API_KEY", "OPENAI_API_KEY"))
-            if backend and not has_key:
+            backend = self._practice_backend()
+            if backend:
                 self._forward_practice(backend, parsed.path)
                 return
         if parsed.path.startswith("/api/learning/"):
             self._handle_learning(parsed.path, "POST")
+            return
+        if parsed.path in ("/api/admin/aws-reviews/submit", "/api/admin/aws-reviews/recollect"):
+            self._handle_admin_aws_reviews(action=parsed.path.rsplit("/", 1)[1])
+            return
+        if parsed.path.startswith("/api/admin/"):
+            self._handle_admin_post(parsed.path)
             return
         if parsed.path == "/api/training_command":
             try:
@@ -412,6 +441,114 @@ class AgentHandler(SimpleHTTPRequestHandler):
             self._handle_drill_history_get()
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    @staticmethod
+    def _practice_backend():
+        backend = os.getenv("PRACTICE_API_BASE_URL", "").strip().rstrip("/")
+        has_key = any(os.getenv(name, "").strip() for name in (
+            "GROQ_API_KEY", "GEMINI_API_KEY", "GEMINI_BACKUP_API_KEY", "NVIDIA_NIM_API_KEY", "OPENAI_API_KEY"))
+        return backend if backend and not has_key else ""
+
+    def _mirror_local_interview(self, session):
+        auth = self.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            if os.getenv("LEARNING_STORE") != "sqlite":
+                return
+            try:
+                member = self._learning_service()
+                member.store.put("interview", session["id"], session)
+            except Exception:
+                pass
+            return
+        try:
+            guest = self._guest_id()
+            ACTIVITY_DB.parent.mkdir(exist_ok=True)
+            store = DocumentStore("guest:" + guest, "", _supabase, ACTIVITY_DB)
+            store.put("interview", session["id"], session)
+        except Exception:
+            pass
+
+    def _forward_interview(self, backend, path, method, query=""):
+        """Relay interview mode requests to PRACTICE_API_BASE_URL when local LLM keys are absent."""
+        try:
+            if self.headers.get("X-Typing-Relay"):
+                raise LearningError("AI 서버 연결이 순환하고 있습니다. 연결 설정을 확인해 주세요.", 503)
+            address = urlparse(backend)
+            if address.scheme != "https" or not address.netloc or address.username or address.password or address.query or address.fragment:
+                raise LearningError("AI 서버 연결 설정을 확인해 주세요.", 503)
+            url = backend + path
+            body = None
+            headers = {"User-Agent": "typing-local/1.0", "X-Typing-Relay": "1"}
+            session_id = ""
+            if method == "GET":
+                session_id = practice_identifier(parse_qs(query).get("id", [""])[0])
+                url = f"{url}?id={quote(session_id, safe='')}"
+            else:
+                try:
+                    payload = self._read_json()
+                except (ValueError, UnicodeDecodeError) as error:
+                    raise LearningError("입력 내용을 확인해 주세요.") from error
+                if not isinstance(payload, dict):
+                    raise LearningError("입력 내용을 확인해 주세요.")
+                headers["Content-Type"] = "application/json"
+                body = json.dumps(payload).encode("utf-8")
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                headers["Authorization"] = auth
+            else:
+                headers["Cookie"] = f"typing_guest={self._guest_id()}"
+            counter = LLM_CALLS.get()
+            if counter is not None:
+                counter[0] += 1
+            req = urllib.request.Request(url, data=body, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=60) as response:
+                result = json.loads(response.read())
+            session = result.get("session") if isinstance(result, dict) else None
+            if (not isinstance(session, dict)
+                    or not isinstance(session.get("id"), str)
+                    or not isinstance(session.get("status"), str)
+                    or not isinstance(session.get("turns"), list)
+                    or type(session.get("revision")) is not int):
+                raise ValueError("Invalid interview backend response")
+            self._mirror_local_interview(session)
+            self._send_json(HTTPStatus.OK, {"session": session})
+        except urllib.error.HTTPError as error:
+            if method == "GET" and error.code == 404 and session_id:
+                try:
+                    local_session = self._mode_service().interview(session_id)
+                    self._send_json(HTTPStatus.OK, {"session": local_session})
+                    return
+                except LearningError:
+                    pass
+            detail = {}
+            try:
+                raw_err = error.read()
+                parsed_err = json.loads(raw_err) if raw_err else {}
+                if isinstance(parsed_err, dict):
+                    detail = parsed_err
+            except Exception:
+                detail = {}
+            if error.code == 403 and detail.get("code") == "trial_exhausted":
+                payload = {"code": "trial_exhausted", "error": "무료 체험을 모두 사용했어요. 계속하려면 로그인해 주세요."}
+                if isinstance(detail.get("trial"), dict):
+                    payload["trial"] = detail["trial"]
+                self._send_json(HTTPStatus.FORBIDDEN, payload)
+                return
+            status = error.code if error.code in (400, 401, 403, 404, 409, 429) else HTTPStatus.SERVICE_UNAVAILABLE
+            messages = {
+                400: "입력 내용을 확인해 주세요.",
+                401: "로그인이 만료됐습니다. 다시 로그인해 주세요.",
+                403: "이 계정에서 사용할 수 없는 기능입니다.",
+                404: "이 계정에서 면접 기록을 찾을 수 없습니다.",
+                409: "면접 기록이 바뀌었습니다. 기록을 다시 열어 주세요.",
+                429: "요청이 많습니다. 잠시 기다린 뒤 다시 시도해 주세요.",
+            }
+            self._send_json(status, {"error": messages.get(status, "AI 서버가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.")})
+        except LearningError as error:
+            self._send_json(error.status, {"error": str(error)})
+        except Exception as error:
+            print(f"Interview backend failed: {type(error).__name__}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "AI 서버에 연결하지 못했습니다. 입력한 내용은 유지했으니 다시 시도해 주세요."})
 
     def _forward_practice(self, backend, path):
         """Use the operator's existing AI backend when local provider keys are absent.
@@ -475,54 +612,227 @@ class AgentHandler(SimpleHTTPRequestHandler):
             rows = _supabase("/rest/v1/feature_permissions?select=allowed&user_id=eq." + quote(user_id, safe="") + "&feature=eq." + quote(feature), token=self._bearer_token())
             return not rows or rows[0]["allowed"] is True
         def records():
-            writing = self._remote_rows("/rest/v1/drill_history?select=id,created_at,outcome,is_correct,time_spent,target_expression,corrections&user_id=eq." + quote(user_id, safe="") + "&order=created_at.desc,id.desc&limit=50", user_id)
+            writing = self._remote_rows(
+                "/rest/v1/drill_history?select=id,created_at,outcome,is_correct,time_spent,target_expression,expression_id,category,korean,user_text,corrected_sentence,feedback_points,missed_nuance,corrections&user_id=eq."
+                + quote(user_id, safe="")
+                + "&order=created_at.desc,id.desc&limit=50",
+                user_id,
+            )
             result = [{**row, "id": str(row['id']), "mode": "writing"} for row in writing]
             for session in store.list("interview"):
                 for index, turn in enumerate(session.get("turns", [])):
-                    result.append({"id": f"interview:{session['id']}:{index}", "created_at": session.get("updated_at"),
-                                   "mode": "interview", "corrections": turn.get("corrections", [])})
+                    result.append({
+                        "id": f"interview:{session['id']}:{index}",
+                        "created_at": session.get("updated_at"),
+                        "mode": "interview",
+                        "scenario": session.get("scenario", ""),
+                        "title": session.get("title", ""),
+                        "question": turn.get("question", ""),
+                        "user_text": turn.get("answer", ""),
+                        "suggested_answer": turn.get("suggested_answer", ""),
+                        "feedback": turn.get("feedback", ""),
+                        "corrections": turn.get("corrections", []),
+                    })
             for translation in store.list("translation"):
-                result.append({"id": f"translation:{translation['id']}", "created_at": translation.get("created_at"),
-                               "mode": "translation", "corrections": translation.get("corrections", [])})
+                result.append({
+                    "id": f"translation:{translation['id']}",
+                    "created_at": translation.get("created_at"),
+                    "mode": "translation",
+                    "article_id": translation.get("article_id", ""),
+                    "title": translation.get("title", ""),
+                    "user_text": translation.get("translation", ""),
+                    "reference": translation.get("reference", ""),
+                    "feedback": translation.get("feedback", ""),
+                    "corrections": translation.get("corrections", []),
+                })
             return sorted(result, key=lambda row: row.get("created_at") or "", reverse=True)[:150]
         return LearningService(store, records, _call_llm_json, permission, lambda: (LLM_CALLS.get() or [0])[0])
 
+    def _require_master(self):
+        token = self._bearer_token()
+        user_info = _supabase("/auth/v1/user", token=token) if token else {}
+        user_id = user_info.get("id")
+        master_id = os.getenv("MASTER_ACCOUNT_ID", "").strip().lower()
+        if not user_id:
+            raise LearningError("로그인한 뒤 이용해 주세요.", 401)
+        app_metadata = user_info.get("app_metadata") or {}
+        is_master = app_metadata.get("role") == "master" and (not master_id or user_id.lower() == master_id)
+        if not is_master:
+            raise LearningError("관리자 권한이 없습니다.", 403)
+        return user_id, token
+
+    def _load_admin_runs(self, token, basis=None, run_id=None):
+        # Widen the SQL lower bound to the UTC date; the service applies the exact window.
+        start_date = (basis - timedelta(days=14)).date().isoformat() if basis else None
+        if os.getenv("LEARNING_STORE") == "sqlite":
+            path = ACTIVITY_DB
+            if not path.exists():
+                return []
+            with sqlite3.connect(path) as db:
+                query = "SELECT user_id,payload FROM learning_documents WHERE kind='run'"
+                if run_id:
+                    rows = db.execute(query + " AND key=? LIMIT 2", (run_id,)).fetchall()
+                elif start_date:
+                    rows = db.execute(query + " AND json_extract(payload, '$.created_at')>=?", (start_date,)).fetchall()
+                else:
+                    rows = db.execute(query + " ORDER BY rowid DESC LIMIT 200").fetchall()
+            runs = [{**json.loads(payload), "user_id": owner} for owner, payload in rows]
+        else:
+            params = {"select": "user_id,payload", "kind": "eq.run", "order": "updated_at.desc", "limit": 200}
+            if run_id:
+                params.update(key=f"eq.{run_id}", limit=2)
+            elif start_date:
+                params["payload->>created_at"] = f"gte.{start_date}"
+                params["order"] = "user_id.asc,key.asc"
+            rows = []
+            while True:
+                params["offset"] = len(rows)
+                page = _supabase("/rest/v1/learning_documents?" + urlencode(params), token=token)
+                rows.extend(page)
+                if not start_date or len(page) < params["limit"]:
+                    break
+            runs = [{**row["payload"], "user_id": row["user_id"]} for row in rows]
+        runs.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+        return runs
+
+    def _admin_service(self, user_id, token):
+        local_path = None
+        if os.getenv("LEARNING_STORE") == "sqlite":
+            local_path = ACTIVITY_DB
+            local_path.parent.mkdir(exist_ok=True)
+        store = DocumentStore(user_id, token, _supabase, local_path)
+        return AdminReportService(store, lambda basis=None: self._load_admin_runs(token, basis), _call_llm_json, lambda: (LLM_CALLS.get() or [0])[0])
+
+    @staticmethod
+    def _admin_run_details(row):
+        fields = ("id", "user_id", "feature", "status", "stage", "reason", "external_calls", "created_at", "finished_at", "nodes")
+        return {field: row.get(field) for field in fields}
+
+    def _handle_admin_run(self, run_id):
+        try:
+            _, token = self._require_master()
+            try:
+                UUID(run_id)
+            except (ValueError, TypeError, AttributeError):
+                raise LearningError("실행 기록 번호를 확인해 주세요.") from None
+            runs = self._load_admin_runs(token, run_id=run_id)
+            if len(runs) != 1 or runs[0].get("feature") == "admin_reports":
+                raise LearningError("실행 기록을 찾지 못했습니다.", 404)
+            self._send_json(HTTPStatus.OK, {"run": self._admin_run_details(runs[0])})
+        except LearningError as error:
+            self._send_json(error.status, {"error": str(error)})
+        except Exception as error:
+            print(f"Admin run lookup failed: {type(error).__name__}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "실행 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."})
+
     def _handle_admin_dashboard(self):
         try:
-            user_info = _supabase("/auth/v1/user", token=self._bearer_token()) if self._bearer_token() else {}
-            user_id = user_info.get("id")
-            master_id = os.getenv("MASTER_ACCOUNT_ID", "").strip().lower()
-            if not user_id:
-                raise LearningError("로그인한 뒤 이용해 주세요.", 401)
-            app_metadata = user_info.get("app_metadata") or {}
-            is_master = app_metadata.get("role") == "master" and (not master_id or user_id.lower() == master_id)
-            if not is_master:
-                raise LearningError("관리자 권한이 없습니다.", 403)
-            if os.getenv("LEARNING_STORE") == "sqlite":
-                path = ROOT / "data" / "learning.db"
-                if not path.exists():
-                    runs = []
-                else:
-                    with sqlite3.connect(path) as db:
-                        rows = db.execute("SELECT user_id,payload FROM learning_documents WHERE kind='run' ORDER BY rowid DESC LIMIT 200").fetchall()
-                    runs = [{"user_id": owner, **json.loads(payload)} for owner, payload in rows]
-            else:
-                token = self._bearer_token()
-                rows = _supabase("/rest/v1/learning_documents?select=user_id,payload&kind=eq.run&order=updated_at.desc&limit=200", token=token)
-                runs = [{"user_id": row["user_id"], **row["payload"]} for row in rows]
-            runs.sort(key=lambda row: row.get("created_at", ""), reverse=True)
-            safe_runs = [{key: row.get(key) for key in ("id", "user_id", "feature", "status", "stage", "reason", "external_calls", "created_at", "finished_at", "nodes")} for row in runs]
-            self._send_json(HTTPStatus.OK, {"runs": safe_runs[:200]})
+            user_id, token = self._require_master()
+            runs = self._load_admin_runs(token)
+            admin_dash = self._admin_service(user_id, token).dashboard()
+            safe_runs = [
+                self._admin_run_details(row)
+                for row in runs
+                if row.get("feature") != "admin_reports"
+            ]
+            self._send_json(HTTPStatus.OK, {
+                "runs": safe_runs[:200],
+                "report": admin_dash["report"],
+                "pending": admin_dash["pending"],
+                "latest_report_run": admin_dash["latest_report_run"],
+            })
         except LearningError as error:
             self._send_json(error.status, {"error": str(error)})
         except Exception as error:
             print(f"Admin dashboard failed: {type(error).__name__}")
             self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "관리자 작업 현황을 불러오지 못했습니다. Supabase master 읽기 권한을 확인해 주세요."})
 
-    def _mode_service(self):
-        if self.headers.get('Authorization'):
-            member = self._learning_service()
-            return PracticeModes(member.store, _call_llm_json, lambda: member.require('ai_practice'), lambda: (LLM_CALLS.get() or [0])[0])
+    @staticmethod
+    def _aws_review_key_path():
+        default_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "my-agent-aws-monitor"
+        return Path(os.environ.get("AWS_MONITOR_STATE_DIR") or default_dir) / "inbox.key"
+
+    def _aws_review_request(self, *, day=None, action=None, payload=None):
+        base = "http://127.0.0.1:8808/api/aws-reviews"
+        url = base + (f"/{action}" if action else "?" + urlencode({"day": day}) if day else "")
+        key = self._aws_review_key_path().read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise OSError("Invalid monitor key")
+        data = json.dumps(payload).encode() if action else None
+        request = urllib.request.Request(url, data=data, headers={
+            "X-Inbox-Key": key, "Content-Type": "application/json",
+        })
+        with urllib.request.urlopen(request, timeout=8) as response:
+            return json.load(response)
+
+    def _daily_aws_catalog(self):
+        if not self._aws_review_key_path().is_file():
+            return None
+        try:
+            return self._aws_review_request(action="published", payload={})
+        except (OSError, ValueError):
+            return {"unavailable": True, "articles": []}
+
+    def _daily_aws_article(self, article_id):
+        daily = self._daily_aws_catalog()
+        if daily and daily.get("unavailable"):
+            raise LearningError("오늘의 AWS 글을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+        return next((article for article in (daily or {}).get("articles", []) if article["id"] == article_id), None)
+
+    def _handle_admin_aws_reviews(self, *, day=None, action=None):
+        try:
+            reviewer, _ = self._require_master()
+            payload = self._read_json() if action else None
+            if action == "submit":
+                if not isinstance(payload, dict) or set(payload) != {"day", "selected", "revision"}:
+                    raise ValueError("Invalid review payload")
+                payload = {**payload, "reviewer": reviewer}
+            elif action == "recollect" and (not isinstance(payload, dict) or set(payload) != {"revision"}):
+                raise ValueError("Invalid collection payload")
+            result = self._aws_review_request(day=day, action=action, payload=payload)
+            self._send_json(HTTPStatus.OK, result)
+        except (AuthServiceError, LearningError) as error:
+            self._send_json(error.status, {"error": str(error)})
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code in (400, 409):
+                self._send_json(error.code, {"error": "목록이 바뀌었거나 검토를 확정하는 중입니다. 새로고침해 확인해 주세요."})
+            else:
+                self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "AWS 검토 서비스와 연결하지 못했습니다."})
+        except (ValueError, TypeError):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "검토 요청 형식을 확인해 주세요."})
+        except OSError:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "AWS 검토 서비스와 연결하지 못했습니다."})
+
+    def _handle_admin_post(self, path):
+        counter = [0]
+        marker = LLM_CALLS.set(counter)
+        try:
+            user_id, token = self._require_master()
+            payload = self._read_json()
+            if not isinstance(payload, dict):
+                raise LearningError("입력 형식을 확인해 주세요.")
+            service = self._admin_service(user_id, token)
+            if path == "/api/admin/report":
+                result = service.generate_report(payload.get("request_id"))
+            elif path == "/api/admin/report/decision":
+                result = {"report": service.decide_report(payload.get("id"), payload.get("approved"))}
+            else:
+                raise LearningError("요청한 관리자 기능을 찾을 수 없습니다.", 404)
+            self._send_json(HTTPStatus.OK, result)
+        except LearningError as error:
+            self._send_json(error.status, {"error": str(error)})
+        except (ValueError, TypeError, AttributeError):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "입력 내용을 확인해 주세요."})
+        except Exception as error:
+            print(f"Admin action failed: {type(error).__name__}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "관리자 보고서를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."})
+        finally:
+            LLM_CALLS.reset(marker)
+
+    def _guest_id(self):
+        if getattr(self, '_guest_identity', None):
+            return self._guest_identity
         cookie = SimpleCookie()
         try:
             cookie.load(self.headers.get('Cookie', ''))
@@ -532,6 +842,66 @@ class AgentHandler(SimpleHTTPRequestHandler):
         if not re.fullmatch(r'[0-9a-f]{32}', guest):
             guest = uuid4().hex
             self._guest_cookie = guest
+        self._guest_identity = guest
+        return guest
+
+    def _trial_quota(self, guest):
+        quota = TrialQuota(ACTIVITY_DB)
+        legacy = self.headers.get('X-Writing-Trial-Used', '')
+        if re.fullmatch(r'[0-9]{1,2}', legacy):
+            quota.migrate_writing(guest, int(legacy))
+        return quota
+
+    def _handle_trial_status(self):
+        try:
+            guest = self._guest_id()
+            quota = self._trial_quota(guest)
+            self._send_json(HTTPStatus.OK, {
+                "features": {feature: quota.status(guest, feature) for feature in TRIAL_LIMITS},
+            })
+        except (OSError, sqlite3.Error):
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "체험 횟수를 확인하지 못했습니다."})
+
+    def _handle_guest_practice(self, feature, consumes):
+        key = None
+        try:
+            guest = self._guest_id()
+            quota = self._trial_quota(guest)
+            if consumes:
+                self._trial_body = self._read_json()
+                if not isinstance(self._trial_body, dict):
+                    raise ValueError("Invalid practice payload")
+                key = uuid4().hex
+                if feature != "writing" and self._trial_body.get("request_id"):
+                    # Existing mode handlers also deduplicate these request IDs.
+                    encoded = json.dumps(self._trial_body, sort_keys=True).encode()
+                    key = sha256(encoded).hexdigest()
+            reserved = quota.reserve(guest, feature, key)
+            self._trial_context = (quota, guest, feature, key if reserved else None)
+            self._dispatch_post()
+        except TrialExhausted:
+            self._send_json(HTTPStatus.FORBIDDEN, {
+                "code": "trial_exhausted",
+                "error": "무료 체험을 모두 사용했어요. 계속하려면 로그인해 주세요.",
+                "trial": {"feature": feature, **quota.status(guest, feature)},
+            })
+        except TrialPending:
+            self._send_json(HTTPStatus.CONFLICT, {"error": "아직 처리 중인 제출이 있어요. 잠시 후 다시 시도해 주세요."})
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "입력 내용을 확인해 주세요."})
+        except (OSError, sqlite3.Error):
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "체험 요청을 처리하지 못했습니다."})
+        finally:
+            context = getattr(self, '_trial_context', None)
+            if context and context[3] is not None:
+                self._trial_context = None
+                quota.finish(guest, feature, key, success=False)
+
+    def _mode_service(self):
+        if self.headers.get('Authorization'):
+            member = self._learning_service()
+            return PracticeModes(member.store, _call_llm_json, lambda: member.require('ai_practice'), lambda: (LLM_CALLS.get() or [0])[0])
+        guest = self._guest_id()
         path = ACTIVITY_DB
         path.parent.mkdir(exist_ok=True)
         store = DocumentStore('guest:' + guest, '', _supabase, path)
@@ -540,12 +910,23 @@ class AgentHandler(SimpleHTTPRequestHandler):
     def _handle_modes(self, path, method, query=''):
         marker = LLM_CALLS.set([0])
         try:
+            interview_relay = (
+                (method == 'GET' and path == '/api/practice/interview')
+                or (method == 'POST' and path in ('/api/practice/interview/start', '/api/practice/interview/answer', '/api/practice/interview/finish'))
+            )
+            backend = self._practice_backend() if interview_relay else ""
+            if backend:
+                self._forward_interview(backend, path, method, query)
+                return
             service = self._mode_service()
             payload = self._read_json() if method == 'POST' else {}
             if not isinstance(payload, dict):
                 raise LearningError('입력 내용을 확인해 주세요.')
             if path == '/api/practice/catalog' and method == 'GET':
-                result = {'scenarios': [{'id': key, **value} for key, value in SCENARIOS.items()], 'articles': service.articles()}
+                daily = self._daily_aws_catalog()
+                result = {'scenarios': [{'id': key, **value} for key, value in SCENARIOS.items()],
+                          'articles': service.articles(), 'daily': daily,
+                          'completed_article_ids': service.completed_article_ids()}
             elif path == '/api/practice/history' and method == 'GET':
                 result = service.history()
             elif path == '/api/practice/interview' and method == 'GET':
@@ -557,7 +938,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
             elif path == '/api/practice/interview/finish' and method == 'POST':
                 result = {'session': service.finish_interview(payload)}
             elif path == '/api/practice/translation' and method == 'POST':
-                result = {'result': service.translate(payload)}
+                result = {'result': service.translate(payload, lookup_daily=self._daily_aws_article)}
             else:
                 raise LearningError('요청한 연습 기능을 찾을 수 없습니다.', 404)
             self._send_json(HTTPStatus.OK, result)
@@ -583,7 +964,23 @@ class AgentHandler(SimpleHTTPRequestHandler):
                 result = {"settings": service.settings(payload if method == "POST" else None)}
             elif path == "/api/learning/dashboard" and method == "GET":
                 dashboard = service.dashboard()
-                result = {"report": dashboard["report"], "pending": dashboard["pending"]}
+                report_run = dashboard["latest_report_run"]
+                latest_report_run = (
+                    {
+                        "status": report_run.get("status"),
+                        "reason": report_run.get("reason"),
+                        "created_at": report_run.get("finished_at") or report_run.get("created_at"),
+                    }
+                    if report_run
+                    else None
+                )
+                result = {
+                    "report": dashboard["report"],
+                    "pending": dashboard["pending"],
+                    "latest_report_run": latest_report_run,
+                }
+                if isinstance(dashboard.get("overview"), dict):
+                    result["overview"] = dashboard["overview"]
             elif path == "/api/learning/review" and method == "GET":
                 import review_graph
                 service.require("review")
@@ -592,7 +989,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
                     plan["expression"] = CURRICULUM_BY_ID[plan["expression_id"]]["phrase"]
                 result = {"plan": plan}
             elif path == "/api/learning/report" and method == "POST":
-                result = service.generate_report(payload.get("request_id"))
+                result = service.generate_report(payload.get("request_id"), auto_approve=bool(payload.get("auto_approve")))
             elif path == "/api/learning/report/decision" and method == "POST":
                 result = {"report": service.decide_report(payload.get("id"), payload.get("approved"))}
             elif path == "/api/learning/grammar" and method == "POST":

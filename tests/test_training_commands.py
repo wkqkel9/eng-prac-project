@@ -204,6 +204,19 @@ class TrainingCommandsTest(unittest.TestCase):
         self.assertEqual(400, self.result['status'])
         model.assert_not_called()
 
+    def test_interview_and_reading_settings_commands(self):
+        interview_msg = self.tool_call("change_practice_settings", {"interview_scenario": "dco", "interview_length": "5"})
+        interview_res = resolve_tool_call(interview_msg, "면접 상황 AWS 데이터센터 운영 5문제로 바꿔 줘")
+        self.assertEqual({"handled": True, "action": {"interview_scenario": "dco", "interview_length": "5"}}, interview_res)
+
+        reading_msg = self.tool_call("change_practice_settings", {"reading_category": "보안"})
+        reading_res = resolve_tool_call(reading_msg, "AWS 읽기 보안 분야로 바꿔 줘")
+        self.assertEqual({"handled": True, "action": {"reading_category": "보안"}}, reading_res)
+
+        invalid_msg = self.tool_call("change_practice_settings", {"interview_scenario": "unknown"})
+        invalid_res = resolve_tool_call(invalid_msg, "면접 상황 바꿔 줘")
+        self.assertIsNone(invalid_res["action"])
+
 
 if __name__ == '__main__':
     unittest.main()

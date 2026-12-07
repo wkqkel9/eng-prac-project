@@ -56,7 +56,7 @@ Supabase SQL Editor에서 `supabase/schema.sql`, `supabase/learning.sql` 순서�
 
 1. **영작** (`#writing`): 기존 한글 상황→영어 작성→교정→다음 문제 흐름과 60초 타이머를 유지합니다.
 2. **면접 상황 시뮬레이션** (`#interview`): 일반 영어·AWS 데이터센터 운영·경험/협업 상황, 3개 또는 5개 질문을 선택합니다. 답변의 장애·협업·성과 표현에 따라 꼬리 질문이 달라집니다. 기록을 다시 열어 이어 하거나 종료 후 답변과 피드백을 돌아볼 수 있습니다. 실제 AWS 채용 절차나 채용 평가를 재현하지 않습니다.
-3. **AWS 글 읽고 번역하기** (`#aws-reading`): AWS 공개 EC2·S3·IAM·VPC·CloudWatch·공동 책임 모델의 129~227단어 문단 발췌 6개와 출처 링크, 용어·읽기 힌트를 제공합니다. 직접 번역한 후 참고 번역과 비교하고 이전 번역을 다시 엽니다. 글 전체를 복제하지 않고 원문 링크에서 읽도록 구성했습니다. 자료 확인일, 공개 보관본 출처와 이용 조건은 data/aws_reading.json 및 읽기 화면에 남깁니다. 각 글에 여러 문장·문단과 전체 분량에 대응하는 한국어 참고 번역을 제공합니다. AWS 공개 문서의 CC BY-SA 4.0 및 IAM 문서 이용허락에 따라 출처와 변경 사항을 표시하며, data/aws_reading_LICENSE.txt에 이용 조건을 보관합니다.
+3. **AWS 글 읽고 번역하기** (`#aws-reading`). 로컬 AWS 모니터를 연결하면 관리자가 고른 오늘의 AWS News Blog 글을 연습합니다. 모니터 없이 실행할 때는 AWS 공개 EC2·S3·IAM·VPC·CloudWatch·공동 책임 모델 발췌문과 참고 번역·용어를 제공합니다. 기본 자료의 출처와 이용 조건은 `data/aws_reading.json`과 `data/aws_reading_LICENSE.txt`에 기록되어 있습니다.
 
 면접·번역은 키 없이도 기본 질문·구성 점검·참고 번역 대조를 사용할 수 있습니다. 기본 점검은 단어·표현 포함 여부이며 의미나 문법의 정오 판정이 아닙니다. AI 키가 설정되면 같은 화면에서 AI 답변 교정·꼬리 질문·번역 피드백을 사용합니다. 기존 PRACTICE_API_BASE_URL 연결은 영작 생성·채점에만 적용됩니다.
 
@@ -92,6 +92,73 @@ python3 -m venv .venv
 Docker 빌드에도 같은 공개 모델을 준비합니다. 첫 모델 다운로드와 임베딩 라이브러리 설치에 네트워크·디스크·메모리가 필요합니다. 제한된 호스팅에서는 자원 한도를 확인하세요. `SEARCH_BACKEND=lexical`은 명시적으로 선택하는 가벼운 대체 경로이며 임베딩 실습으로 판정하지 않습니다.
 
 운영 DB에 새 표를 만들기 전 로컬에서 새 메타데이터 기능만 시험하려면 `LEARNING_STORE=sqlite .venv/bin/python server.py`를 사용합니다. 실제 로그인과 기존 학습 원본은 여전히 Supabase를 사용하고, 새 설정·보고서·실행 로그만 비공개 `data/learning.db`에 둡니다. Docker에는 `LEARNING_STORE=sqlite`를 환경 변수로 지정할 수 있습니다. 여러 서버 인스턴스에서 파일을 공유하는 구성은 지원하지 않습니다.
+
+### MCP와 n8n을 연결할 위치
+
+- **MCP에서 학습 분석 읽기.** AI에게 “이번에 어떤 표현을 복습할까?”라고 물으면, 읽기 전용 도구가 로그인한 사용자의 `GET /api/learning/dashboard`를 호출합니다. `overview`의 교정 표현과 근거 기록 ID를 근거로 답하고, 저장된 요약은 `report`에서 확인할 수 있습니다.
+- **n8n에서 학습 요약을 정기적으로 준비하기.** 예를 들어 매주 월요일에 대시보드를 읽어 학습 기록이 있고 검토 대기 중인 초안이 없으면 `POST /api/learning/report`에 `request_id`(UUID)와 `auto_approve: false`를 보냅니다. 초안은 `pending`, 처리 결과는 `latest_report_run`에서 확인합니다. 같은 예약 건을 재시도할 때는 같은 UUID를 사용합니다.
+- 두 흐름 모두 해당 계정의 인증이 필요합니다. 관리자 운영 리포트는 관리자 권한이 확인되는 별도 경로입니다. 이 절은 학습 보고서 연동 설계입니다. 구현된 AWS 원문 점검 MCP와 n8n 워크플로는 아래에서 확인할 수 있습니다.
+
+### AWS 번역 원문 자동 점검 (PBL 07·08)
+
+[PBL 07회 MCP](https://polytech.narnia-lab.com/session-07.html)와 [PBL 08회 n8n](https://polytech.narnia-lab.com/session-08.html)의 트랙 A를 AWS 번역 자료에 적용합니다.
+
+- **07회 · 읽기 전용 MCP.** `list_aws_reading_sources`는 수업에 사용하는 AWS 공식 링크를 보여줍니다. `inspect_aws_reading_sources`는 등록된 URL의 본문을 가져와 발췌문 일치 여부, 본문 비교용 해시, 수집 오류를 반환합니다. MCP 클라이언트에 Streamable HTTP 주소 `http://127.0.0.1:8808/mcp`를 연결해 두 도구를 직접 호출할 수 있습니다.
+- **08회 · n8n 자동 점검.** `Schedule Trigger`가 매일 오전 9시(한국 시간)에 `MCP Client`를 실행합니다. 워크플로는 결과를 로컬 우편함에 보낸 뒤 `IF` 노드에서 새 카드 생성 여부를 분기합니다. `수동 실행`으로 즉시 점검할 수도 있습니다.
+- **로컬 우편함.** 첫 점검은 저장된 발췌문을 대조하고 이후에는 직전 정상 수집 본문과 비교합니다. 함께 발견한 문제는 카드 한 장에 묶습니다. 같은 오류가 이어질 때는 중복 카드가 생기지 않으며, 카드에 조치 한 줄을 적고 닫을 수 있습니다. 하루 주기에 1시간의 여유를 두어 마지막 점검에서 25시간이 지나면 `점검 멈춤`이 표시됩니다.
+
+WSL에서 Docker와 Docker Compose가 실행 중일 때 프로젝트 루트에서 시작합니다.
+
+```bash
+# 최초 1회 · n8n에 자격 증명과 워크플로를 가져오고 게시
+bash bin/start_aws_monitor.sh --install
+
+# 이후 실행 · 저장한 n8n 설정과 우편함을 이어서 사용
+bash bin/start_aws_monitor.sh
+```
+
+- [AWS 원문 점검 우편함](http://127.0.0.1:8808/)에서 마지막 점검과 알림 카드를 확인합니다. [n8n 워크플로](http://127.0.0.1:5678/workflow/AwsReadingWatch8)는 n8n의 최초 소유자 설정 또는 로그인 후 편집할 수 있습니다.
+- Docker와 두 서비스가 실행 중일 때 예약이 작동합니다. 중지하려면 `docker compose -f automation/compose.yml stop`을 실행합니다. 우편함 상태와 n8n 설정은 Docker 볼륨에 보관됩니다.
+- 워크플로 원본은 `automation/aws-reading.n8n.json`입니다. 로컬 우편함의 점검 결과 저장에는 n8n에 등록된 헤더 자격 증명을 사용합니다.
+
+**AWS 번역 후보 검토.** `automation/aws-daily-review.n8n.json`은 매일 오전 7시(한국 시간)에 AWS 공식 블로그 RSS에서 최근 글 3개를 모읍니다. **관리자 → AWS 글 검토**에서 글을 체크하고 **검토 제출**을 누르면 선택한 글만 해당 날짜의 번역 목록에 공개됩니다. 체크 없이 제출하면 선정 글이 0개로 확정됩니다. **다시 가져오기**는 RSS에서 직전 후보에 없던 글을 우선 수집하며, 다시 검토해 제출하면 공개 목록이 바뀝니다. 미검토 목록은 날짜별로 계속 대기합니다.
+
+**Gmail 답장으로 검토하기.** 로컬 n8n의 **AWS 글 검토 · Gmail 답장**에서 **검토 메일 발송**과 **검토 메일 스레드 읽기**에 같은 Gmail OAuth2 자격 증명을 연결합니다. 자가 호스팅에서는 [Google Cloud OAuth 클라이언트 설정](https://docs.n8n.io/integrations/builtin/credentials/google/oauth-single-service/)이 필요합니다. Google Cloud에 Gmail API를 사용 설정하고, n8n 자격 증명 화면에 표시되는 리디렉션 주소를 그대로 등록합니다. OAuth 앱을 테스트 상태로 두면 Gmail 연결은 7일 뒤 다시 인증해야 할 수 있습니다.
+
+**검토 작업 조회** 노드의 JSON에 위에서 연결한 본인 Gmail 주소를 입력하고 저장한 뒤 워크플로를 게시합니다. 오전 7시에 쌓인 후보를 다음 조회에서 자신의 메일함으로 보내고, 같은 메일에 답장한 보낸편지함의 메시지를 확인합니다. 첫 줄에 「선정 1, 3」처럼 번호를 쓰거나 「선정 없음」이라고 보내세요. 메일을 읽거나 초안을 작성할 때에는 대기 상태이며, 보낸 답장에 유효한 선택이 있어야 기존 n8n 검토가 재개됩니다. 처리에는 WSL과 Docker가 켜져 있어야 합니다.
+
+**AWS 글 읽고 번역하기**에서 오늘 공개된 글을 골라 RSS 소개문을 번역합니다. 성공적으로 제출한 글은 계정이나 체험 브라우저의 번역 기록을 바탕으로 **✓ 완료**가 표시됩니다. AI 피드백을 사용할 수 있으면 참고 번역도 제공됩니다.
+
+로컬 앱 서버(`server.py`)와 AWS 모니터가 같은 WSL 환경에서 실행되어야 합니다. 모니터 키 경로를 기본 위치에서 바꾼 경우 앱 서버에도 동일한 `AWS_MONITOR_STATE_DIR`을 설정합니다.
+
+
+### 변경 범위만 빠르게 확인하기
+
+가상 학습 기록과 관리자 실행 기록으로 직접 확인하려면 아래 명령을 실행하고 [로컬 미리보기](http://127.0.0.1:8765/demo)를 엽니다. **학습자 화면**에서는 요약을 바로 확인하고, **관리자 화면**에서는 최근 7일과 직전 7일의 실패 비교, 근거 실행 기록, 미리보기 및 승인을 확인할 수 있습니다.
+
+```bash
+python3 tests/browser_server.py --demo
+```
+
+학습 요약이나 운영 보고서의 Python 로직을 바꿨다면 관련 테스트부터 실행합니다.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_learning_service.py'
+.venv/bin/python -m unittest discover -s tests -p 'test_practice_backend.py'
+```
+
+버튼이나 화면 흐름까지 바꿨다면 이미 준비된 브라우저에서 보고서 경로만 확인합니다. 가상 계정으로 학습 요약 자동 저장, 원본 링크와 관리자 미리보기·승인을 한 번씩 실행합니다. 모델 다운로드 없이 실행할 수 있습니다.
+
+```bash
+# 터미널 1
+.venv/bin/python tests/browser_server.py
+# 터미널 2
+.venv/bin/python tests/learning.browser.py --reports-only
+```
+
+### 전체 검증
+
+공통 기능이나 권한·저장 구조를 바꿨다면 영향 범위에 맞춰 아래 검증을 사용합니다. PR의 전체 검증은 기존 워크플로가 실행합니다.
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -p 'test_*.py'

@@ -86,6 +86,55 @@ class PracticeModesTest(unittest.TestCase):
         self.assertEqual('ai', session['turns'][0]['mode'])
         self.assertEqual('How did you verify the fix?', session['question'])
 
+    def test_final_turn_keeps_ai_feedback_when_next_question_empty(self):
+        self.llm.return_value = {
+            'feedback': '핵심 경험을 잘 정리했어요.',
+            'suggested_answer': 'I documented the root cause and handed it off clearly.',
+            'next_question': '',
+            'corrections': [{'expression': 'found an error', 'suggested': 'identified the root cause', 'reason': '면접에서는 원인 파악 표현이 더 구체적입니다.'}],
+        }
+        session = self.start(limit=3)
+        session = self.answer(session)
+        session = self.answer(session)
+        self.llm.return_value = {
+            'feedback': '마무리 답변이 명확했습니다.',
+            'suggested_answer': 'I documented every step and shared a clear handoff summary.',
+            'next_question': '',
+        }
+        session = self.answer(session)
+        self.assertEqual('completed', session['status'])
+        self.assertEqual('', session['question'])
+        self.assertEqual('ai', session['turns'][-1]['mode'])
+        self.assertEqual('마무리 답변이 명확했습니다.', session['turns'][-1]['feedback'])
+
+    def test_non_final_turn_keeps_ai_feedback_with_fallback_question(self):
+        self.llm.return_value = {
+            'feedback': '문제 해결 과정을 잘 설명했어요.',
+            'suggested_answer': 'I checked the server logs and isolated the error.',
+            'next_question': '',
+        }
+        session = self.answer(self.start())
+        self.assertEqual('ai', session['turns'][0]['mode'])
+        self.assertIn('technical issue', session['question'])
+
+    def test_corrections_match_normalized_quotes_spaces_and_filter_hallucinations(self):
+        answer = "I'm went to  the server\nroom and fix issue fast."
+        self.llm.return_value = {
+            'feedback': '시제와 동사 형태를 다듬으면 좋아요.',
+            'suggested_answer': 'I went to the server room and fixed the issue quickly.',
+            'next_question': 'What did you inspect first?',
+            'corrections': [
+                {'expression': 'I led fifty engineers', 'suggested': 'I led 50 engineers', 'reason': '원문에 없는 환각 표현'},
+                {'expression': '"I\u2019m went"', 'suggested': 'I went', 'reason': '과거형 동사 앞에 be동사를 쓰지 않습니다.'},
+                {'expression': 'to the server room', 'suggested': 'into the server room', 'reason': '공백·줄바꿈 정규화 매칭 테스트'},
+                {'expression': 'fix issue fast.', 'suggested': 'fixed the issue quickly.', 'reason': '과거 시제와 관사를 맞춥니다.'},
+            ],
+        }
+        session = self.answer(self.start(), answer)
+        corrections = session['turns'][0]['corrections']
+        self.assertEqual(3, len(corrections))
+        self.assertEqual(['I\u2019m went', 'to the server room', 'fix issue fast.'], [c['expression'] for c in corrections])
+
     def test_end_early_and_duplicate_start(self):
         request = {'scenario': 'general', 'limit': 5, 'request_id': str(uuid4())}
         first = self.service.start_interview(request)
@@ -112,6 +161,25 @@ class PracticeModesTest(unittest.TestCase):
         self.assertIn('정오 판정은 아닙니다', result['feedback'])
         self.assertEqual(result, self.service.translate(payload))
         self.assertEqual(1, len(self.store.list('translation')))
+
+    def test_daily_translation_requires_a_published_article_and_saves_completion(self):
+        article_id = 'aws-blog-' + 'a' * 24
+        payload = {'article_id': article_id, 'translation': '클라우드 기능이 출시되었습니다.', 'request_id': str(uuid4())}
+        with self.assertRaises(LearningError):
+            self.service.translate(payload)
+        self.llm.assert_not_called()
+        article = {'id': article_id, 'title': 'AWS blog', 'url': 'https://aws.amazon.com/blogs/aws/test/',
+                   'excerpt': 'The cloud feature is now available.', 'terms': []}
+        result = self.service.translate(payload, lookup_daily=lambda _: article)
+        self.assertEqual(result['mode'], 'saved')
+        self.assertEqual(self.service.completed_article_ids(), [article_id])
+        self.assertEqual(self.service.translate(payload), result)
+        other_store = DocumentStore('b', '', None, self.path)
+        self.assertEqual(PracticeModes(other_store, self.llm).completed_article_ids(), [])
+        self.llm.return_value = {'feedback': '뜻을 잘 전달했어요.', 'reference': '이 클라우드 기능을 이제 사용할 수 있습니다.'}
+        with_feedback = self.service.translate({**payload, 'request_id': str(uuid4())}, lookup_daily=lambda _: article)
+        self.assertEqual(with_feedback['mode'], 'ai')
+        self.assertEqual(with_feedback['reference'], self.llm.return_value['reference'])
 
     def test_new_modes_are_blocked_before_model_or_state_write(self):
         self.service.authorize = Mock(side_effect=LearningError('권한 없음', 403))

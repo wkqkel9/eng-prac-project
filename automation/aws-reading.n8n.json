@@ -1,0 +1,221 @@
+{
+  "id": "AwsReadingWatch8",
+  "name": "AWS 원문 자동 점검 · PBL 07–08",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef901",
+      "name": "매일 오전 9시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef902",
+      "name": "수동 실행",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef903",
+      "name": "AWS 원문 검사",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "http://aws-monitor:8808/mcp",
+        "authentication": "none",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "inspect_aws_reading_sources"
+        },
+        "inputMode": "json",
+        "jsonInput": "{}",
+        "options": {
+          "timeout": 65000
+        }
+      }
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef904",
+      "name": "우편함에 결과 기록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/checks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.structuredContent) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef905",
+      "name": "새 카드가 생겼나요?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ffa7a102-092a-4dc0-89c4-091aabdd1001",
+              "leftValue": "={{ $json.new_cards }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef906",
+      "name": "알림 카드 생성",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        950,
+        -100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1a84e301-4e91-4e14-afbc-1faa625ef907",
+      "name": "점검 기록만 저장",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        950,
+        100
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "매일 오전 9시": {
+      "main": [
+        [
+          {
+            "node": "AWS 원문 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 실행": {
+      "main": [
+        [
+          {
+            "node": "AWS 원문 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AWS 원문 검사": {
+      "main": [
+        [
+          {
+            "node": "우편함에 결과 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "우편함에 결과 기록": {
+      "main": [
+        [
+          {
+            "node": "새 카드가 생겼나요?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "새 카드가 생겼나요?": {
+      "main": [
+        [
+          {
+            "node": "알림 카드 생성",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "점검 기록만 저장",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "executionTimeout": 95,
+    "saveManualExecutions": true
+  },
+  "pinData": {}
+}

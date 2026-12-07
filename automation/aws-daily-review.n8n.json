@@ -1,0 +1,297 @@
+{
+  "id": "AwsDailyReview7",
+  "name": "AWS 글 · 관리자 검토",
+  "active": false,
+  "nodes": [
+    {
+      "id": "16b0d07a-ea30-4e46-87c0-2283e5666b3f",
+      "name": "매일 오전 7시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c7709bef-8203-4e16-94c8-388cea60ed5c",
+      "name": "지금 수집",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aws-daily-review-collect",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "webhookId": "d3f58411-e7f4-4182-9d1f-20238eaef949",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      }
+    },
+    {
+      "id": "6969c651-1858-498a-9692-5c13a7601c4f",
+      "name": "AWS 글 수집",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/collect",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({day: $now.setZone(\"Asia/Seoul\").toISODate(), execution: $execution.id.toString(), replace: $json.body?.revision ?? null, resume_url: $execution.resumeUrl}) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "4bbc1a64-cb2e-4334-99bc-3b9dda1b9c69",
+      "name": "새 검토 목록인가요?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "01bd18e4-ea97-4200-89cd-7d1171f7ad1a",
+              "leftValue": "={{ $json.wait }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "31e0272f-1e32-4471-a934-0fea042a0fd2",
+      "name": "관리자 검토 제출 대기",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "incomingAuthentication": "headerAuth",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": false,
+        "options": {}
+      },
+      "webhookId": "906c0c11-8851-4025-a711-c0cddb784209",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      }
+    },
+    {
+      "id": "915d5db1-d529-4420-b311-2b46fb160260",
+      "name": "검토 결과 확정",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/complete",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({day: $(\"AWS 글 수집\").first().json.day, execution: $execution.id.toString()}) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "99d32600-3c5a-42ff-a932-936358da53dd",
+      "name": "5분마다 제출 확인",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        440
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8a6f9933-b7f2-48f3-966b-c974f9d51306",
+      "name": "저장된 검토 재전달",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/retry",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsInboxHeader08",
+          "name": "AWS 원문 점검 우편함 키"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "매일 오전 7시": {
+      "main": [
+        [
+          {
+            "node": "AWS 글 수집",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "지금 수집": {
+      "main": [
+        [
+          {
+            "node": "AWS 글 수집",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AWS 글 수집": {
+      "main": [
+        [
+          {
+            "node": "새 검토 목록인가요?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "새 검토 목록인가요?": {
+      "main": [
+        [
+          {
+            "node": "관리자 검토 제출 대기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "관리자 검토 제출 대기": {
+      "main": [
+        [
+          {
+            "node": "검토 결과 확정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5분마다 제출 확인": {
+      "main": [
+        [
+          {
+            "node": "저장된 검토 재전달",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "executionTimeout": -1
+  }
+}

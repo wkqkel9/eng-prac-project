@@ -28,6 +28,36 @@
 
   window.hasPendingReview = () => Boolean(pendingReview);
 
+  window.startMistakeDrill = (item) => {
+    if (!item || !item.korean) return false;
+    if (trialRequiresLogin()) {
+      showPracticeGate();
+      return false;
+    }
+    const drill = {
+      korean: item.korean,
+      category: item.category || "오답 복습",
+      reference_answer: item.corrected_sentence || item.suggested || "",
+      target_expression: item.target_expression || item.expression || "",
+      expression_id: item.expression_id || "",
+      cefr_level: item.cefr_level || "B1",
+      question_type: "review",
+      training_mode: "review",
+    };
+    focusReview = null;
+    settings = { ...settings, mode: "wrong" };
+    reviewQueue = [drill, ...reviewQueue.filter(q => q.korean !== drill.korean)];
+    reviewIndex = 0;
+    renderSettings();
+    if (window.setPracticeMode) window.setPracticeMode("writing");
+    else if (location.hash.startsWith("#learning-")) location.hash = "";
+    showReviewQuestion();
+    expandStatus.textContent = `오답노트 바로 복습 · ‘${drill.target_expression || "선택 문장"}’ 표현을 다시 영작해 보세요.`;
+    practiceContent?.scrollIntoView({ behavior: "smooth", block: "center" });
+    expandInput?.focus();
+    return true;
+  };
+
   async function handleFocusedReview(action) {
     if (!localStorage.getItem('jwt')) {
       return '로그인하면 내 학습 기록으로 맞춤 복습을 추천받을 수 있어요.';
@@ -90,6 +120,8 @@
 
   window.applyTrainingCommand = async (action) => {
     if (action.learning_report) return window.runLearningRequest?.(action) || '학습 화면을 준비하는 중이에요.';
+    if (action.interview_scenario || action.interview_length) return window.applyInterviewCommand?.(action) || '면접 화면을 준비하는 중이에요.';
+    if (action.reading_category) return window.applyReadingCommand?.(action) || 'AWS 읽기 화면을 준비하는 중이에요.';
     if (practiceBusy) return '문제 생성이나 채점이 끝난 뒤 다시 요청해 주세요.';
     if (action.recommend_review || action.review_decision) return handleFocusedReview(action);
     if (action.finish_session) {
@@ -171,9 +203,6 @@
   };
   const dailyStatsKey = `training_daily_${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })}`;
   let dailyStats = JSON.parse(localStorage.getItem(dailyStatsKey) || '{"solved":0,"correct":0,"timeTotal":0,"expressions":[]}');
-  const trialCountKey = 'typing_trial_count';
-  let trialCount = parseInt(localStorage.getItem(trialCountKey) || '0', 10);
-  const trialLimit = 10;
 
   // DOM Elements
   const koreanPrompt = document.querySelector('#koreanPrompt');
@@ -193,10 +222,7 @@
   const nudgeBanner = document.querySelector('#nudgeBanner');
   const nudgeText = document.querySelector('#nudgeText');
 
-  const practiceGate = document.querySelector('#practiceGate');
   const practiceContent = document.querySelector('#practiceContent');
-  const practiceLogin = document.querySelector('#practiceLogin');
-  const practiceGateClose = document.querySelector('#practiceGateClose');
   const btnFinishSession = document.querySelector('#btnFinishSession');
   const summaryModal = document.querySelector('#summaryModal');
   const btnCloseSummary = document.querySelector('#btnCloseSummary');
@@ -209,15 +235,6 @@
     if (window.activePracticeMode && window.activePracticeMode !== 'writing') return;
     if (location.hash.startsWith('#learning-')) return;
     if (practiceBusy || currentDrill) return;
-    const token = localStorage.getItem('jwt');
-    if (!token) {
-      if (practiceGate) practiceGate.hidden = true;
-      if (practiceContent) practiceContent.hidden = false;
-      updateProgress();
-      await fetchAndRenderQuestion();
-      return;
-    }
-    if (practiceGate) practiceGate.hidden = true;
     if (practiceContent) practiceContent.hidden = false;
     updateProgress();
     await fetchAndRenderQuestion();
@@ -245,10 +262,9 @@
     }
 
     try {
-      const token = localStorage.getItem('jwt');
-      const res = await fetch('/api/generate_question', {
+      const res = await window.practiceFetch('/api/generate_question', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...(previousQuestion ? { previous_question: previousQuestion } : {}),
           ...(review ? { focus_expression_id: review.expression_id, focus_questions: review.questions } : {}),
@@ -308,13 +324,6 @@
   function setupControls() {
     if (controlsReady) return;
     controlsReady = true;
-    if (practiceLogin) {
-      practiceLogin.addEventListener('click', () => document.querySelector('#authBtn')?.click());
-    }
-    practiceGateClose?.addEventListener('click', closePracticeGate);
-    practiceGate?.addEventListener('click', e => {
-      if (e.target === practiceGate) closePracticeGate();
-    });
     // 입력창 포커스 시 타이머 가동
     expandInput.addEventListener('focus', () => {
       if (!practiceBusy && currentDrill && !trialRequiresLogin() && !timerRunning && !isWaitingNext) startTimer();
@@ -418,9 +427,9 @@
     let evalResult = null;
     try {
       const token = localStorage.getItem('jwt');
-      const res = await fetch('/api/assess', {
+      const res = await window.practiceFetch('/api/assess', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           korean: currentDrill.korean,
           target_expression: currentDrill.target_expression,
@@ -463,15 +472,6 @@
     dailyStats.solved++;
     dailyStats.timeTotal += timeSpent;
 
-    if (!localStorage.getItem('jwt')) {
-      trialCount++;
-      localStorage.setItem(trialCountKey, String(trialCount));
-      if (trialCount >= trialLimit) {
-        stopTimer();
-        showPracticeGate();
-        expandStatus.textContent = '체험판이 종료됐어요. 계속 이용하려면 로그인해 주세요.';
-      }
-    }
 
     const outcome = res.outcome || (res.is_correct ? 'correct' : 'incorrect');
     if (outcome === 'correct') {
@@ -533,24 +533,21 @@
 
   // 8. 동기부여 넛지 및 프로그레스 갱신
   function updateProgress() {
-    if (!localStorage.getItem('jwt')) {
-      progressText.textContent = `체험 ${trialCount}/${trialLimit}문장`;
-    } else {
+    if (localStorage.getItem('jwt')) {
       progressText.textContent = `오늘 ${dailyStats.solved}문장`;
+      return;
     }
+    const trial = window.practiceTrial.get('writing');
+    progressText.textContent = trial ? `체험 ${trial.used}/${trial.limit}문장` : '체험 횟수 확인 중…';
   }
 
   function trialRequiresLogin() {
-    return !localStorage.getItem('jwt') && trialCount >= trialLimit;
+    const trial = window.practiceTrial.get('writing');
+    return !localStorage.getItem('jwt') && trial && trial.used >= trial.limit;
   }
 
   function showPracticeGate() {
-    if (practiceGate) practiceGate.hidden = false;
-  }
-
-  function closePracticeGate() {
-    if (practiceGate) practiceGate.hidden = true;
-    expandInput?.focus();
+    window.practiceTrial.showGate();
   }
 
   function updateBadges() {
@@ -714,9 +711,7 @@
       init();
     }
   });
-  window.addEventListener('trialgatecheck', () => {
-    if (!localStorage.getItem('jwt')) init();
-  });
+  window.addEventListener('practicetrialchange', updateProgress);
   window.addEventListener('learninghistoryreset', () => window.location.reload());
   window.addEventListener('learningsettingschange', event => {
     settings = {...settings, level: event.detail.level, topic: event.detail.topic};
