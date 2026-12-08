@@ -2,18 +2,23 @@
 
 import asyncio
 import json
+import logging
+import os
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hmac import compare_digest
 from html import escape
 from pathlib import Path
+from sqlite3 import Error as DatabaseError
 from string import Template
 from time import time
 from typing import Annotated
 from urllib.parse import parse_qs
 from urllib.request import Request, urlopen
 
+import discord
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -22,9 +27,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from aws_daily_review import ReviewQueue, collect_articles, daily_practice_article, signed_resume_path, today, valid_execution
+from aws_daily_review import ARTICLE_COUNT, ReviewQueue, collect_articles, daily_practice_article, signed_resume_path, today, valid_execution
 from aws_monitor_store import Inbox
 from aws_reading_watch import CATALOG, Observation, load_sources, observe_sources
+from aws_review_discord import DiscordReviewClient
 
 HOSTS = ("localhost", "127.0.0.1", "aws-monitor")
 PORT = 8808
@@ -42,6 +48,23 @@ mcp = FastMCP(
     ),
 )
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+discord_review = None
+background_tasks = set()
+
+
+def schedule_discord_delivery():
+    if discord_review is None:
+        return
+
+    async def deliver_now():
+        try:
+            await discord_review.deliver()
+        except (OSError, discord.HTTPException, DatabaseError):
+            logging.getLogger(__name__).warning("Could not immediately deliver the AWS candidate list; n8n will retry")
+
+    task = asyncio.create_task(deliver_now())
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
 
 
 @lru_cache(maxsize=1)
@@ -82,6 +105,18 @@ class Check(BaseModel):
     observations: list[Reading] = Field(min_length=1, max_length=100)
 
 
+class AWSArticle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=240)
+    url: str = Field(pattern=r"^https://aws\.amazon\.com/blogs/aws/[a-zA-Z0-9_-]+/$", max_length=1000)
+    summary: str = Field(max_length=160)
+    excerpt: str = Field(max_length=650)
+
+
+class AWSCandidates(BaseModel):
+    articles: list[AWSArticle] = Field(min_length=ARTICLE_COUNT, max_length=ARTICLE_COUNT)
+
+
 @mcp.tool(annotations=READ_ONLY)
 def list_aws_reading_sources() -> dict[str, list[dict[str, str]]]:
     """List public AWS source titles and URLs used by the translation practice."""
@@ -95,6 +130,12 @@ def inspect_aws_reading_sources() -> Check:
     observations = observe_sources(load_sources(CATALOG))
     return Check(checked_at=checked_at,
                  observations=[Reading(**asdict(item)) for item in observations])
+
+
+@mcp.tool(annotations=READ_ONLY)
+def collect_aws_review_candidates() -> AWSCandidates:
+    """Read seven distinct articles from the public AWS News Blog feed for daily review."""
+    return AWSCandidates(articles=collect_articles())
 
 
 async def read_body(request, limit):
@@ -162,36 +203,43 @@ async def aws_reviews(request):
             result = await asyncio.to_thread(queue.overview, request.query_params.get("day"))
         else:
             action = request.path_params["action"]
-            payload = json.loads(await read_body(request, 4096))
+            payload = json.loads(await read_body(request, MAX_PAYLOAD if action == "collect" else 4096))
             if not isinstance(payload, dict):
                 raise ValueError("Invalid review payload")
             day = payload.get("day")
             if action == "collect":
                 execution = valid_execution(payload.get("execution"))
-                resume_path = signed_resume_path(execution, payload.get("resume_url"))
+                resume_path = None if discord_review else signed_resume_path(execution, payload.get("resume_url"))
                 replace = payload.get("replace")
                 if replace is not None:
                     valid_execution(replace)
                 current = await asyncio.to_thread(queue.current, day)
                 if current and current["execution"] == execution:
-                    result = {"day": day, "wait": current["completed_at"] is None}
-                elif (current["execution"] if current else None) != replace:
+                    result = {"day": day, "wait": current["completed_at"] is None and not current["discord_review"]}
+                elif (current["execution"] if current else None) != replace or (current and current["discord_review"]):
                     result = {"day": day, "wait": False}
                 else:
-                    avoid = {item["url"] for item in current["articles"]} if current else set()
-                    try:
-                        articles = await asyncio.to_thread(collect_articles, avoid=avoid)
-                    except (OSError, ValueError):
-                        return JSONResponse({"error": "Could not collect AWS articles"}, status_code=503)
-                    result = await asyncio.to_thread(queue.create, day, execution, articles, replace=replace, resume_path=resume_path)
+                    if "articles" in payload:
+                        articles = AWSCandidates(articles=payload["articles"]).model_dump()["articles"]
+                    else:
+                        avoid = {item["url"] for item in current["articles"]} if current else set()
+                        try:
+                            articles = await asyncio.to_thread(collect_articles, avoid=avoid)
+                        except (OSError, ValueError):
+                            return JSONResponse({"error": "Could not collect AWS articles"}, status_code=503)
+                    result = await asyncio.to_thread(
+                        queue.create, day, execution, articles, replace=replace, resume_path=resume_path,
+                        discord_channel=str(discord_review.channel_id) if discord_review else None,
+                    )
                     if result.get("superseded"):
                         await asyncio.to_thread(wake_review, result.pop("superseded"), result.pop("superseded_path"))
+                    schedule_discord_delivery()
             elif action == "recollect":
                 if set(payload) != {"revision"}:
                     raise ValueError("Expected current revision")
                 current = await asyncio.to_thread(queue.current, today())
                 if (current["execution"] if current else None) != payload["revision"] or (
-                    current and current["selected"] is not None and current["completed_at"] is None
+                    current and (current["discord_review"] or (current["selected"] is not None and current["completed_at"] is None))
                 ):
                     return JSONResponse({"error": "Review changed or is being published"}, status_code=409)
                 if not await asyncio.to_thread(post_to_n8n, "webhook/aws-daily-review-collect", payload):
@@ -220,6 +268,11 @@ async def aws_reviews(request):
             elif action == "discord-sent":
                 await asyncio.to_thread(queue.mark_discord_notified, payload.get("revision"))
                 result = {"recorded": True}
+            elif action == "discord-deliver":
+                try:
+                    result = {"sent": await discord_review.deliver() if discord_review else 0}
+                except (OSError, discord.HTTPException):
+                    return JSONResponse({"error": "Discord bot or review channel unavailable"}, status_code=503)
             elif action == "retry":
                 executions = await asyncio.to_thread(queue.waiting_for_completion)
                 results = await asyncio.gather(*(asyncio.to_thread(wake_review, *item) for item in executions))
@@ -303,12 +356,39 @@ async def close_card(request):
     return RedirectResponse("/", status_code=303)
 
 
+async def run_monitor(app, token):
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=PORT, access_log=False))
+    if discord_review is None:
+        await server.serve()
+        return
+
+    async def connect_discord():
+        try:
+            await discord_review.start(token)
+        except (discord.DiscordException, OSError):
+            logging.getLogger(__name__).error("Could not connect the Discord review bot")
+
+    async with discord_review:
+        task = asyncio.create_task(connect_discord())
+        try:
+            await server.serve()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 if __name__ == "__main__":
     # Fail at startup if the volume or the delivery key is missing.
     inbox()
     review_queue()
     if len(inbox_key()) < 32:
         raise ValueError("Inbox key is invalid")
+    token = os.environ.get("AWS_REVIEW_DISCORD_BOT_TOKEN", "").strip()
+    channel = os.environ.get("AWS_REVIEW_DISCORD_CHANNEL_ID", "").strip()
+    if token or channel:
+        if not token or not re.fullmatch(r"[1-9][0-9]{0,19}", channel):
+            raise ValueError("Discord review requires a bot token and the review channel ID")
+        discord_review = DiscordReviewClient(review_queue(), int(channel))
     app = mcp.streamable_http_app()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(HOSTS))
-    uvicorn.run(app, host="0.0.0.0", port=PORT, access_log=False)
+    asyncio.run(run_monitor(app, token))

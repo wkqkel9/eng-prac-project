@@ -28,17 +28,29 @@ docker-compose.yml  로컬/이동 실행 및 data/ 볼륨 연결
 
 - **Docker로 웹 + 챗봇 한 번에 실행**:
   ```bash
-  cp .env.example .env
-  # 로컬 연습만이면 AI 키만 입력합니다. 배포 동기화에는 Supabase 값도 입력합니다.
-  docker compose up --build
+  bash bin/compose_with_env.sh up --build
   ```
-  첫 빌드에서 공개 임베딩 모델을 이미지 안에 준비합니다. 실행 후 브라우저에서 [http://127.0.0.1:8000](http://127.0.0.1:8000)으로 접속합니다.
+  아래 비공개 설정 파일에 필요한 AI·Supabase 값을 입력합니다. 첫 빌드에서 공개 임베딩 모델을 이미지 안에 준비합니다. 실행 후 브라우저에서 [http://127.0.0.1:8000](http://127.0.0.1:8000)으로 접속합니다.
 
 - **터미널 CLI로 실행**:
   ```bash
   python3 main.py
   ```
   메뉴 `2`에서는 FAQ 대화를, 메뉴 `3`에서는 문법 자료의 뜻 검색을 실행할 수 있습니다.
+
+### 여러 작업 폴더·PC에서 비공개 설정 공유
+
+프로젝트 밖에 설정 파일 한 벌을 두고 `python3 server.py`, 웹앱 Compose, AWS 모니터에서 함께 씁니다. 같은 PC에서 작업 폴더만 바꾼다면 `${XDG_CONFIG_HOME:-$HOME/.config}/polytech-agent/.env`에 두면 됩니다. 여러 PC를 오가면 비밀번호 관리자나 암호화된 개인 동기화 폴더에 설정 파일을 보관하고, 각 PC에서 읽을 수 있는 경로를 지정합니다.
+
+```bash
+export POLYTECH_ENV_FILE="$HOME/경로/폴리텍.env"
+bash bin/compose_with_env.sh config --quiet
+bash bin/compose_with_env.sh up --build
+# Docker 없이 웹앱 실행 시: python3 server.py
+# AWS 자동화 실행 시: bash bin/start_aws_monitor.sh
+```
+
+기존 `.env` 또는 `.env.example`을 출발점으로 쓰고, 파일 읽기 권한을 본인 계정으로 제한합니다. 파일에서는 줄마다 `KEY=value`를 쓰고 주석은 별도 줄에 둡니다. `$`처럼 해석될 수 있는 문자를 값에 그대로 넣으려면 작은따옴표로 감쌉니다. 이미 내보낸 환경변수가 우선하며, 파일은 `POLYTECH_ENV_FILE` → 기본 공통 경로 → 프로젝트의 기존 `.env` 순으로 한 개를 고릅니다. 명시한 파일을 찾지 못하면 시작을 멈추고 오류를 표시합니다. Git에는 `.env.example`만 공유합니다.
 
 ## 3회차 · 뜻으로 찾기
 
@@ -80,7 +92,7 @@ Supabase SQL Editor에서 `supabase/schema.sql`, `supabase/learning.sql` 순서�
 
 ## 로컬 개발과 검증
 
-로컬에 AI 제공자 키가 없으면 `.env`의 `PRACTICE_API_BASE_URL`로 기존 운영 서버의 생성·채점 API만 사용할 수 있습니다. 로그인 시 현재 세션 토큰을 해당 서버에 전달하며, 채점 기록 저장은 운영 서버가 한 번만 수행합니다. 로컬에 키가 있으면 직접 호출을 우선합니다. 학습 설정·보고서·문법 검색은 기존 로컬 처리를 유지합니다.
+로컬에 AI 제공자 키가 없으면 비공개 설정 파일의 `PRACTICE_API_BASE_URL`로 기존 운영 서버의 생성·채점 API만 사용할 수 있습니다. 로그인 시 현재 세션 토큰을 해당 서버에 전달하며, 채점 기록 저장은 운영 서버가 한 번만 수행합니다. 로컬에 키가 있으면 직접 호출을 우선합니다. 학습 설정·보고서·문법 검색은 기존 로컬 처리를 유지합니다.
 
 ```bash
 python3 -m venv .venv
@@ -118,18 +130,23 @@ bash bin/start_aws_monitor.sh
 ```
 
 - [AWS 원문 점검 우편함](http://127.0.0.1:8808/)에서 마지막 점검과 알림 카드를 확인합니다. [n8n 워크플로](http://127.0.0.1:5678/workflow/AwsReadingWatch8)는 n8n의 최초 소유자 설정 또는 로그인 후 편집할 수 있습니다.
-- Docker와 두 서비스가 실행 중일 때 예약이 작동합니다. 중지하려면 `docker compose -f automation/compose.yml stop`을 실행합니다. 우편함 상태와 n8n 설정은 Docker 볼륨에 보관됩니다.
+- Docker와 두 서비스가 실행 중일 때 예약이 작동합니다. 중지하려면 `bash bin/compose_with_env.sh -f automation/compose.yml stop`을 실행합니다. 우편함 상태와 n8n 설정은 Docker 볼륨에 보관됩니다.
 - 워크플로 원본은 `automation/aws-reading.n8n.json`입니다. 로컬 우편함의 점검 결과 저장에는 n8n에 등록된 헤더 자격 증명을 사용합니다.
 
-**AWS 번역 후보 검토.** `automation/aws-daily-review.n8n.json`은 매일 오전 7시(한국 시간)에 AWS 공식 블로그 RSS에서 최근 글 3개를 모읍니다. **관리자 → AWS 글 검토**에서 글을 체크하고 **검토 제출**을 누르면 선택한 글만 해당 날짜의 번역 목록에 공개됩니다. 체크 없이 제출하면 선정 글이 0개로 확정됩니다. **다시 가져오기**는 RSS에서 직전 후보에 없던 글을 우선 수집하며, 다시 검토해 제출하면 공개 목록이 바뀝니다. 미검토 목록은 날짜별로 계속 대기합니다.
+**AWS 번역 후보 검토.** 매일 오전 7시(한국 시간)에 n8n이 읽기 전용 MCP 도구 `collect_aws_review_candidates`를 호출해 AWS News Blog RSS의 최근 글 7개를 가져옵니다. Discord 연동을 켜면 봇이 기존 검토 채널의 메시지 한 건에 제목, 짧은 영어 요약, 원문 링크가 담긴 카드 7개를 보냅니다. 실패한 발송이나 수정은 다음 예약 실행에서 다시 시도합니다.
 
-**Discord 검토 알림.** Discord의 서버 설정 → 연동 → 웹후크에서 검토용 텍스트 채널을 선택합니다. 웹후크 URL을 [n8n의 Discord 알림 워크플로](http://127.0.0.1:5678/workflow/AwsReviewDiscord) → **Discord 검토 알림 발송** → **Discord Webhook** 자격 증명에 저장하고 워크플로를 게시합니다. 자격 증명 설정은 [n8n 공식 문서](https://docs.n8n.io/integrations/builtin/credentials/discord/#using-webhook)를 참고하세요.
+채널을 볼 수 있는 서버 멤버는 별도 역할 없이 **바꿀 글 선택**에서 교체할 글 1~6개를 고르거나, **전체 재요청**으로 7개를 다시 받을 수 있습니다. 재요청할 때는 RSS의 최근 글 중 해당 목록에 이미 보여준 글을 제외합니다. 후보가 부족하면 남은 개수를 안내하고 기존 목록을 유지합니다. **반영할 글 선택**을 누르면 모든 글이 기본으로 선택됩니다. 뺄 글을 해제하고 **제출**을 누르면 선택한 글만 그 날짜의 번역 목록에 저장합니다. 제출 전에는 목록이 대기 상태로 남습니다. 이전에 발송한 5개 목록도 같은 방식으로 검토할 수 있습니다. Discord 검토 진행 상태는 웹 관리자 화면에서 확인할 수 있습니다.
 
-n8n은 1분마다 제출 대기 목록을 확인하고, 목록별로 날짜와 후보 개수, **관리자 검토 열기** 링크를 보냅니다. 발송에 실패하면 다음 실행에서 다시 시도합니다. 받은 알림에서 링크를 열어 검토한 뒤 **검토 제출**을 누르면 해당 목록의 n8n 실행이 이어집니다. 기본 링크는 앱을 8000번 포트에서 실행하는 같은 PC용입니다. 다른 기기에서도 앱에 접속할 수 있다면 발송 노드의 메시지에서 링크를 해당 접속 주소로 바꾸세요.
+1. 기존 Discord 검토 알림을 받던 채널에서 **채널 ID 복사**를 선택합니다. 이 메뉴는 Discord **고급 → 개발자 모드**를 켜면 표시됩니다.
+2. 검토용 [Discord 봇을 서버에 추가](https://docs.discord.com/developers/quick-start/overview)하고 기존 검토 채널에서 봇에 **채널 보기**, **메시지 보내기**, **링크 첨부** 권한을 부여합니다. 봇은 Gateway로 검토 응답을 받으므로 Discord 개발자 설정의 **Interactions Endpoint URL**은 비워 둡니다. 기존 n8n 웹후크 자격 증명은 기존 알림을 위해 보관할 수 있습니다.
+3. 비공개 설정 파일의 `AWS_REVIEW_DISCORD_CHANNEL_ID`에 기존 채널 ID를, `AWS_REVIEW_DISCORD_BOT_TOKEN`에 봇 토큰을 설정하고 `bash bin/start_aws_monitor.sh --install`로 새 워크플로를 반영합니다. Discord 검토는 설정 후 새로 수집한 목록에 적용됩니다.
+4. 일반 채널 멤버로 일부와 전체를 각각 재요청하고, 다른 글이 들어오는지 확인합니다. **반영할 글 선택**에서 일부 글을 해제하고 제출한 뒤 프로젝트의 **오늘의 번역 글**에 선택한 글만 표시되는지 확인합니다. 동시에 여러 요청이 들어오면 먼저 저장된 목록만 처리되고 나머지 요청은 최신 목록에서 다시 선택하도록 안내합니다.
+
+Discord 봇 설정이 비어 있으면 기존 **관리자 → AWS 글 검토**에서 선택 후 제출하는 흐름을 사용합니다. 기존 [Discord 알림 워크플로](http://127.0.0.1:5678/workflow/AwsReviewDiscord)는 이 웹 검토 건에 대해 후보 개수와 검토 링크를 안내합니다.
 
 **AWS 글 읽고 번역하기**에서 오늘 공개된 글을 골라 RSS 소개문을 번역합니다. 성공적으로 제출한 글은 계정이나 체험 브라우저의 번역 기록을 바탕으로 **✓ 완료**가 표시됩니다. AI 피드백을 사용할 수 있으면 참고 번역도 제공됩니다.
 
-로컬 앱 서버(`server.py`)와 AWS 모니터가 같은 WSL 환경에서 실행되어야 합니다. 모니터 키 경로를 기본 위치에서 바꾼 경우 앱 서버에도 동일한 `AWS_MONITOR_STATE_DIR`을 설정합니다.
+로컬 앱 서버(`server.py`)와 AWS 모니터가 같은 WSL 환경에서 실행되어야 합니다. `AWS_MONITOR_STATE_DIR`을 지정하면 두 프로세스가 같은 모니터 키 경로를 사용합니다. 모니터 키와 n8n 실행 상태는 각 PC에 둡니다.
 
 
 ### 변경 범위만 빠르게 확인하기

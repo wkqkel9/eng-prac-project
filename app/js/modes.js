@@ -19,7 +19,7 @@
     const visible = visibleArticles();
     $('awsPickerTitle').textContent = dailyCatalog ? '오늘의 번역 글' : '번역할 글';
     if (dailyCatalog?.unavailable) summary.textContent = '오늘의 목록을 불러오지 못했습니다. 목록을 새로고침해 주세요.';
-    else if (dailyCatalog && !dailyCatalog.published) summary.textContent = `${dailyCatalog.day} · 관리자 검토 결과를 기다리고 있어요.`;
+    else if (dailyCatalog && !dailyCatalog.published) summary.textContent = `${dailyCatalog.day} · 글 검토 결과를 기다리고 있어요.`;
     else if (dailyCatalog && !visible.length) summary.textContent = `${dailyCatalog.day} · 오늘 선정된 글이 없습니다.`;
     else if (visible.length) {
       const completed = visible.filter(article => completedArticles.has(article.id)).length;

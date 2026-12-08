@@ -12,12 +12,12 @@ class DiscordNoticeTests(unittest.TestCase):
     def test_notice_tracks_each_unsubmitted_revision_without_approving_it(self):
         with TemporaryDirectory() as directory:
             db_path = Path(directory) / "reviews.sqlite"
-            articles = parse_feed(feed(5))
+            articles = parse_feed(feed(7))
             queue = ReviewQueue(db_path)
             self.assertIsNone(queue.next_discord_notice())
             queue.create("2026-12-06", "12", articles)
             queue.create("2026-12-07", "13", articles)
-            notice = {"day": "2026-12-06", "revision": "12", "count": 3}
+            notice = {"day": "2026-12-06", "revision": "12", "count": 7}
             self.assertEqual(queue.next_discord_notice(), notice)
             self.assertEqual(queue.next_discord_notice(), notice)
             queue.mark_discord_notified("12")

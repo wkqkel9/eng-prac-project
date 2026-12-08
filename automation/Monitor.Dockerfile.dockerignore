@@ -4,5 +4,6 @@
 !bin/aws_reading_watch.py
 !bin/aws_monitor_store.py
 !bin/aws_monitor_mcp.py
+!bin/aws_review_discord.py
 !automation/
 !automation/inbox.html

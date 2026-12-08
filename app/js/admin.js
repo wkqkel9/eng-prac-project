@@ -139,11 +139,11 @@
     reviewBatch = batch;
     currentReview = current;
     reviewDay = today;
-    const revision = today_publication?.execution || null;
+    const revision = today_publication ? `${today_publication.execution}:${today_publication.selected.join(',')}` : null;
     if (revision !== publishedRevision && revision) window.dispatchEvent(new Event('awsdailychange'));
     publishedRevision = revision;
     reviewRecollect.textContent = current ? '다시 가져오기' : '지금 가져오기';
-    reviewRecollect.disabled = !today || Boolean(recollection || (current?.selected != null && !current.completed_at));
+    reviewRecollect.disabled = !today || Boolean(recollection || current?.discord_review || (current?.selected != null && !current.completed_at));
     reviewDate.replaceChildren();
     for (const entry of pending) {
       const option = node(reviewDate, 'option', `${entry.day} · ${entry.submitted ? '처리 중' : '검토 대기'}`);
@@ -151,11 +151,11 @@
     }
     $('awsReviewDateField').hidden = !pending.length;
     if (batch) reviewDate.value = batch.day;
-    reviewForm.hidden = !batch || batch.completed_at !== null;
+    reviewForm.hidden = !batch || batch.discord_review || batch.completed_at !== null;
     reviewArticles.querySelectorAll('.aws-review-row').forEach(row => row.remove());
     const replacingBatch = Boolean(recollection && batch?.day === recollection.day);
-    reviewArticles.disabled = replacingBatch || batch?.selected != null;
-    reviewSubmit.disabled = replacingBatch || !batch || batch.selected !== null;
+    reviewArticles.disabled = replacingBatch || Boolean(batch?.discord_review) || batch?.selected != null;
+    reviewSubmit.disabled = reviewForm.hidden || reviewArticles.disabled;
     if (batch && !reviewForm.hidden) {
       const checked = batch.selected || reviewDrafts.get(batch.execution) || [];
       batch.articles.forEach((article, index) => {
@@ -187,6 +187,7 @@
       }
     }
     if (recollection) reviewStatus.textContent = 'AWS 글을 가져오는 중입니다…';
+    else if (batch?.discord_review && !batch.completed_at) reviewStatus.textContent = 'Discord 검토 채널에서 교체 요청이나 목록 반영을 기다리고 있습니다.';
     else if (batch?.selected != null && !batch.completed_at) reviewStatus.textContent = '검토를 제출했습니다. n8n에서 결과를 확정하는 중입니다.';
     else reviewStatus.textContent = pending.length ? `검토 대기 목록 ${pending.length}건` : '검토할 목록이 없습니다.';
   }
@@ -220,7 +221,7 @@
       }
       renderAwsReviews(data);
       if (collectionExpired) reviewStatus.textContent = '새 목록을 아직 확인하지 못했습니다. 새로고침하거나 다시 가져와 주세요.';
-      waitForResult = Boolean(recollection) || data.pending.some(batch => batch.submitted);
+      waitForResult = Boolean(recollection || data.batch?.discord_review && !data.batch.completed_at) || data.pending.some(batch => batch.submitted);
     } catch (error) {
       if (isCurrent()) {
         reviewStatus.textContent = error.message;
@@ -229,7 +230,7 @@
           recollection = null;
           waitForResult = false;
         }
-        reviewRecollect.disabled = !reviewDay || Boolean(recollection);
+        reviewRecollect.disabled = !reviewDay || Boolean(recollection || currentReview?.discord_review);
       }
     } finally {
       if (isCurrent()) {

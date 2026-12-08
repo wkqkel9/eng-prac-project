@@ -7,6 +7,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8808:8808"
+    environment:
+      AWS_REVIEW_DISCORD_BOT_TOKEN: ${AWS_REVIEW_DISCORD_BOT_TOKEN:-}
+      AWS_REVIEW_DISCORD_CHANNEL_ID: ${AWS_REVIEW_DISCORD_CHANNEL_ID:-}
     volumes:
       - monitor-state:/state
       - ../data/aws_reading.json:/app/data/aws_reading.json:ro

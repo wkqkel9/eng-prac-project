@@ -14,10 +14,17 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 FEED_URL = "https://aws.amazon.com/blogs/aws/feed/"
-ARTICLE_COUNT = 3
+ARTICLE_COUNT = 7
+LEGACY_DISCORD_ARTICLE_COUNT = 5
 FEED_LIMIT = 2_000_000
 ARTICLE_URL = re.compile(r"https://aws\.amazon\.com/blogs/aws/[a-zA-Z0-9_-]+/?")
 SEOUL = ZoneInfo("Asia/Seoul")
+
+
+class InsufficientFeedArticles(ValueError):
+    def __init__(self, requested, available):
+        super().__init__(f"AWS feed contained fewer than {requested} eligible articles")
+        self.available = available
 
 
 def today():
@@ -45,15 +52,32 @@ def daily_practice_article(item):
 
 
 class DescriptionText(HTMLParser):
+    BLOCK_TAGS = {"blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ol", "p", "pre", "ul"}
+    HIDDEN_TAGS = {"script", "style"}
+
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.hidden = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.HIDDEN_TAGS:
+            self.hidden = True
+        elif tag in self.BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self.HIDDEN_TAGS:
+            self.hidden = False
+        elif tag in self.BLOCK_TAGS:
+            self.parts.append(" ")
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not self.hidden:
+            self.parts.append(data)
 
 
-def parse_feed(raw, *, avoid=()):
+def parse_feed(raw, *, avoid=(), exclude=(), count=None):
     if len(raw) > FEED_LIMIT or b"\x00" in raw or b"<!DOCTYPE" in raw:
         raise ValueError("Invalid AWS feed")
     try:
@@ -61,7 +85,8 @@ def parse_feed(raw, *, avoid=()):
     except ElementTree.ParseError as error:
         raise ValueError("Invalid AWS feed") from error
 
-    articles, seen = [], set()
+    count = ARTICLE_COUNT if count is None else count
+    articles, seen = [], set(exclude)
     for entry in root.findall("channel/item"):
         link = entry.findtext("link", "").strip()
         if not ARTICLE_URL.fullmatch(link):
@@ -73,21 +98,21 @@ def parse_feed(raw, *, avoid=()):
         description = DescriptionText()
         description.feed(entry.findtext("description", ""))
         description.close()
-        summary = " ".join(" ".join(description.parts).split())
+        summary = " ".join("".join(description.parts).split())
         excerpt = summary if len(summary) <= 650 else summary[:649].rsplit(" ", 1)[0] + "…"
         if len(summary) > 160:
             summary = summary[:159].rsplit(" ", 1)[0] + "…"
         articles.append({"title": title[:240], "url": link, "summary": summary, "excerpt": excerpt})
         seen.add(link)
-    if len(articles) < ARTICLE_COUNT:
-        raise ValueError(f"AWS feed contained fewer than {ARTICLE_COUNT} distinct articles")
-    return sorted(articles, key=lambda article: article["url"] in avoid)[:ARTICLE_COUNT]
+    if len(articles) < count:
+        raise InsufficientFeedArticles(count, len(articles))
+    return sorted(articles, key=lambda article: article["url"] in avoid)[:count]
 
 
-def collect_articles(*, avoid=()):
+def collect_articles(*, avoid=(), exclude=(), count=None):
     request = Request(FEED_URL, headers={"User-Agent": "typing-aws-review/1.0"})
     with urlopen(request, timeout=10) as response:
-        return parse_feed(response.read(FEED_LIMIT + 1), avoid=avoid)
+        return parse_feed(response.read(FEED_LIMIT + 1), avoid=avoid, exclude=exclude, count=count)
 
 
 def valid_day(day):
@@ -138,6 +163,17 @@ class ReviewQueue:
                 db.execute("ALTER TABLE aws_daily_reviews ADD COLUMN resume_path TEXT")
             if "discord_notified" not in columns:
                 db.execute("ALTER TABLE aws_daily_reviews ADD COLUMN discord_notified INTEGER NOT NULL DEFAULT 0")
+            if "discord_channel" not in columns:
+                db.execute("ALTER TABLE aws_daily_reviews ADD COLUMN discord_channel TEXT")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS aws_discord_candidate_lists (
+                    execution TEXT PRIMARY KEY,
+                    revision INTEGER NOT NULL DEFAULT 0,
+                    seen TEXT NOT NULL,
+                    delivered_revision INTEGER NOT NULL DEFAULT -1,
+                    message_id TEXT
+                )
+            """)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS aws_review_publications (
                     day TEXT PRIMARY KEY,
@@ -158,6 +194,18 @@ class ReviewQueue:
                 SELECT day, execution, articles, selected, completed_at
                 FROM aws_daily_reviews WHERE completed_at IS NOT NULL
             """)
+            pending_legacy = db.execute("""
+                SELECT execution, articles FROM aws_daily_reviews
+                WHERE discord_channel IS NOT NULL AND completed_at IS NULL
+                    AND execution NOT IN (SELECT execution FROM aws_discord_candidate_lists)
+            """).fetchall()
+            for batch in pending_legacy:
+                articles = json.loads(batch["articles"])
+                if len(articles) >= LEGACY_DISCORD_ARTICLE_COUNT:
+                    if len(articles) > ARTICLE_COUNT:
+                        db.execute("UPDATE aws_daily_reviews SET articles = ? WHERE execution = ?",
+                                   (json.dumps(articles[:ARTICLE_COUNT], ensure_ascii=False), batch["execution"]))
+                    self._add_discord_list(db, batch["execution"], articles)
 
     def connect(self):
         db = sqlite3.connect(self.path)
@@ -174,13 +222,15 @@ class ReviewQueue:
             row = db.execute("SELECT * FROM aws_daily_reviews WHERE day = ?", (valid_day(day),)).fetchone()
         return self.public_batch(row)
 
-    def create(self, day, execution, articles, *, replace=None, resume_path=None):
+    def create(self, day, execution, articles, *, replace=None, resume_path=None, discord_channel=None):
         valid_day(day)
         valid_execution(execution)
         if replace is not None:
             valid_execution(replace)
-        if len(articles) != ARTICLE_COUNT:
-            raise ValueError(f"Expected {ARTICLE_COUNT} articles")
+        if len(articles) != ARTICLE_COUNT or len({article["url"] for article in articles}) != ARTICLE_COUNT:
+            raise ValueError(f"Expected {ARTICLE_COUNT} distinct articles")
+        if discord_channel is not None:
+            valid_execution(discord_channel)
         result = {"day": day, "wait": False}
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -188,9 +238,9 @@ class ReviewQueue:
                 return result
             row = db.execute("SELECT * FROM aws_daily_reviews WHERE day = ?", (day,)).fetchone()
             if row and row["execution"] == execution:
-                return {"day": day, "wait": row["completed_at"] is None}
+                return {"day": day, "wait": row["completed_at"] is None and row["discord_channel"] is None}
             if row:
-                if row["execution"] != replace or (row["submitted_at"] and not row["completed_at"]):
+                if row["discord_channel"] or row["execution"] != replace or (row["submitted_at"] and not row["completed_at"]):
                     return result
                 db.execute("INSERT INTO aws_review_superseded VALUES (?, ?)", (replace, day))
                 db.execute("DELETE FROM aws_daily_reviews WHERE day = ?", (day,))
@@ -200,9 +250,12 @@ class ReviewQueue:
             elif replace is not None:
                 return result
             db.execute("""
-                INSERT INTO aws_daily_reviews (day, execution, articles, resume_path) VALUES (?, ?, ?, ?)
-            """, (day, execution, json.dumps(articles, ensure_ascii=False), resume_path))
-            result["wait"] = True
+                INSERT INTO aws_daily_reviews (day, execution, articles, resume_path, discord_channel)
+                VALUES (?, ?, ?, ?, ?)
+            """, (day, execution, json.dumps(articles, ensure_ascii=False), resume_path, discord_channel))
+            if discord_channel:
+                self._add_discord_list(db, execution, articles)
+            result["wait"] = discord_channel is None
         return result
 
     def published(self, day):
@@ -221,6 +274,7 @@ class ReviewQueue:
             "articles": json.loads(row["articles"]),
             "selected": json.loads(row["selected"]) if row["selected"] is not None else None,
             "completed_at": row["completed_at"],
+            "discord_review": bool(row["discord_channel"]) if "discord_channel" in row.keys() else False,
         }
 
     def overview(self, day=None):
@@ -260,6 +314,8 @@ class ReviewQueue:
             row = db.execute("SELECT * FROM aws_daily_reviews WHERE day = ?", (day,)).fetchone()
             if row is None or (revision is not None and row["execution"] != valid_execution(revision)):
                 raise ValueError("Review not found or changed")
+            if row["discord_channel"]:
+                raise ValueError("Review is managed in Discord")
             article_count = len(json.loads(row["articles"]))
             if (len(selected) != len(set(selected))
                     or any(not 0 <= index < article_count for index in selected)):
@@ -277,7 +333,7 @@ class ReviewQueue:
         with closing(self.connect()) as db:
             row = db.execute("""
                 SELECT day, execution, articles FROM aws_daily_reviews
-                WHERE selected IS NULL AND discord_notified = 0 ORDER BY day LIMIT 1
+                WHERE selected IS NULL AND discord_notified = 0 AND discord_channel IS NULL ORDER BY day LIMIT 1
             """).fetchone()
         if row is None:
             return None
@@ -288,11 +344,105 @@ class ReviewQueue:
             db.execute("UPDATE aws_daily_reviews SET discord_notified = 1 WHERE execution = ?",
                        (valid_execution(revision),))
 
+    @staticmethod
+    def _add_discord_list(db, execution, articles):
+        db.execute("INSERT INTO aws_discord_candidate_lists (execution, seen) VALUES (?, ?)",
+                   (execution, json.dumps([article["url"] for article in articles])))
+
+    def discord_deliveries(self, channel):
+        with closing(self.connect()) as db:
+            rows = db.execute("""
+                SELECT batch.day, batch.execution, batch.articles, batch.selected, batch.completed_at,
+                       state.revision, state.message_id
+                FROM aws_discord_candidate_lists AS state JOIN aws_daily_reviews AS batch USING (execution)
+                WHERE batch.discord_channel = ? AND state.delivered_revision < state.revision
+                ORDER BY batch.day DESC LIMIT 5
+            """, (channel,)).fetchall()
+        return [{**dict(row), "articles": json.loads(row["articles"]),
+                 "selected": json.loads(row["selected"]) if row["selected"] is not None else None} for row in rows]
+
+    def mark_discord_delivered(self, execution, revision, message_id):
+        with closing(self.connect()) as db, db:
+            db.execute("""
+                UPDATE aws_discord_candidate_lists
+                SET delivered_revision = ?, message_id = ?
+                WHERE execution = ? AND delivered_revision <= ? AND revision >= ?
+            """, (revision, message_id, execution, revision, revision))
+
+    @staticmethod
+    def _open_discord_list(db, execution, revision, channel):
+        batch = db.execute("""
+            SELECT batch.*, state.revision, state.seen
+            FROM aws_daily_reviews AS batch JOIN aws_discord_candidate_lists AS state USING (execution)
+            WHERE batch.execution = ? AND batch.discord_channel = ?
+        """, (valid_execution(execution), channel)).fetchone()
+        if batch is None:
+            raise ValueError("이 검토 목록을 찾을 수 없어요.")
+        if batch["completed_at"]:
+            raise ValueError("이미 반영된 목록이에요.")
+        if batch["revision"] != revision:
+            raise ValueError("목록이 바뀌었어요. 업데이트된 목록에서 다시 선택해 주세요.")
+        return batch
+
+    def discord_refresh_context(self, execution, revision, channel):
+        with closing(self.connect()) as db:
+            batch = self._open_discord_list(db, execution, revision, channel)
+            return set(json.loads(batch["seen"])), len(json.loads(batch["articles"]))
+
+    def discord_pending_articles(self, execution, revision, channel):
+        with closing(self.connect()) as db:
+            batch = self._open_discord_list(db, execution, revision, channel)
+            return json.loads(batch["articles"])
+
+    def replace_discord(self, execution, revision, channel, indexes, replacements):
+        indexes = sorted(indexes)
+        urls = {article["url"] for article in replacements}
+        if (not indexes or len(indexes) != len(set(indexes)) or len(indexes) != len(replacements)
+                or len(urls) != len(replacements)):
+            raise ValueError("교체할 글을 다시 선택해 주세요.")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            batch = self._open_discord_list(db, execution, revision, channel)
+            articles = json.loads(batch["articles"])
+            if any(not 0 <= index < len(articles) for index in indexes):
+                raise ValueError("교체할 글을 다시 선택해 주세요.")
+            seen = set(json.loads(batch["seen"]))
+            if seen.intersection(urls):
+                raise ValueError("이미 보여준 글이 포함돼 있어 목록을 유지했어요.")
+            for index, replacement in zip(indexes, replacements):
+                articles[index] = replacement
+            db.execute("UPDATE aws_daily_reviews SET articles = ? WHERE execution = ?",
+                       (json.dumps(articles, ensure_ascii=False), execution))
+            db.execute("""
+                UPDATE aws_discord_candidate_lists SET revision = revision + 1, seen = ? WHERE execution = ?
+            """, (json.dumps(sorted(seen | urls)), execution))
+
+    def publish_discord(self, execution, revision, channel, indexes=None):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            batch = self._open_discord_list(db, execution, revision, channel)
+            article_count = len(json.loads(batch["articles"]))
+            if indexes is None:
+                indexes = list(range(article_count))
+            if (not indexes or any(type(index) is not int or not 0 <= index < article_count for index in indexes)
+                    or len(indexes) != len(set(indexes))):
+                raise ValueError("반영할 글을 한 개 이상 선택해 주세요.")
+            selected = json.dumps(sorted(indexes))
+            timestamp = datetime.now(timezone.utc).isoformat()
+            self._publish(db, batch, selected, timestamp)
+            db.execute("""
+                UPDATE aws_daily_reviews SET selected = ?, reviewed_by = 'Discord',
+                    submitted_at = ?, completed_at = ? WHERE execution = ?
+            """, (selected, timestamp, timestamp, execution))
+            db.execute("UPDATE aws_discord_candidate_lists SET revision = revision + 1 WHERE execution = ?", (execution,))
+        return len(indexes)
+
     def waiting_for_completion(self):
         with closing(self.connect()) as db:
             rows = db.execute("""
                 SELECT execution, resume_path FROM aws_daily_reviews
-                WHERE submitted_at IS NOT NULL AND completed_at IS NULL ORDER BY submitted_at LIMIT 20
+                WHERE submitted_at IS NOT NULL AND completed_at IS NULL AND discord_channel IS NULL
+                ORDER BY submitted_at LIMIT 20
             """).fetchall()
         return [(row["execution"], row["resume_path"]) for row in rows]
 
@@ -307,14 +457,19 @@ class ReviewQueue:
                 return None
             row = db.execute("""
                 SELECT * FROM aws_daily_reviews WHERE day = ? AND execution = ? AND submitted_at IS NOT NULL
+                    AND discord_channel IS NULL
             """, (day, execution)).fetchone()
             if row is None:
                 raise ValueError("No submitted decision for this execution")
             completed_at = row["completed_at"] or datetime.now(timezone.utc).isoformat()
             db.execute("UPDATE aws_daily_reviews SET completed_at = ? WHERE execution = ?", (completed_at, execution))
-            db.execute("""
-                INSERT INTO aws_review_publications (day, execution, articles, selected, completed_at)
-                VALUES (?, ?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET execution = excluded.execution,
-                    articles = excluded.articles, selected = excluded.selected, completed_at = excluded.completed_at
-            """, (day, execution, row["articles"], row["selected"], completed_at))
+            self._publish(db, row, row["selected"], completed_at)
             return json.loads(row["selected"])
+
+    @staticmethod
+    def _publish(db, batch, selected, timestamp):
+        db.execute("""
+            INSERT INTO aws_review_publications (day, execution, articles, selected, completed_at)
+            VALUES (?, ?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET execution = excluded.execution,
+                articles = excluded.articles, selected = excluded.selected, completed_at = excluded.completed_at
+        """, (batch["day"], batch["execution"], batch["articles"], selected, timestamp))

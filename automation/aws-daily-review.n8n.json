@@ -26,6 +26,25 @@
       }
     },
     {
+      "id": "ec842902-7712-4ee4-b77a-837a3c96b4da",
+      "name": "MCP로 AWS 글 7개 읽기",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [220, 0],
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "http://aws-monitor:8808/mcp",
+        "authentication": "none",
+        "tool": {"__rl": true, "mode": "id", "value": "collect_aws_review_candidates"},
+        "inputMode": "json",
+        "jsonInput": "{}",
+        "options": {"timeout": 25000}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
       "id": "c7709bef-8203-4e16-94c8-388cea60ed5c",
       "name": "지금 수집",
       "type": "n8n-nodes-base.webhook",
@@ -54,7 +73,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        240,
+        440,
         0
       ],
       "parameters": {
@@ -64,7 +83,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({day: $now.setZone(\"Asia/Seoul\").toISODate(), execution: $execution.id.toString(), replace: $json.body?.revision ?? null, resume_url: $execution.resumeUrl}) }}",
+        "jsonBody": "={{ JSON.stringify({day: $now.setZone(\"Asia/Seoul\").toISODate(), execution: $execution.id.toString(), replace: $json.body?.revision ?? null, resume_url: $execution.resumeUrl, articles: $('지금 수집').isExecuted ? undefined : ($json.structuredContent?.articles ?? null)}) }}",
         "options": {
           "timeout": 25000
         }
@@ -85,7 +104,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        480,
+        660,
         0
       ],
       "parameters": {
@@ -118,7 +137,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        720,
+        880,
         0
       ],
       "parameters": {
@@ -143,7 +162,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
+        1100,
         0
       ],
       "parameters": {
@@ -218,10 +237,41 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000
+    },
+    {
+      "id": "d069071a-5b21-4d5a-9d92-0e59366454a4",
+      "name": "1분마다 Discord 발송 확인",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 660],
+      "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": 1}]}}
+    },
+    {
+      "id": "1434980a-fdb8-4b48-8513-f936fe060f01",
+      "name": "Discord로 후보 목록 보내기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 660],
+      "parameters": {
+        "method": "POST",
+        "url": "http://aws-monitor:8808/api/aws-reviews/discord-deliver",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {"timeout": 45000}
+      },
+      "credentials": {
+        "httpHeaderAuth": {"id": "AwsInboxHeader08", "name": "AWS 원문 점검 우편함 키"}
+      }
     }
   ],
   "connections": {
     "매일 오전 7시": {
+      "main": [[{"node": "MCP로 AWS 글 7개 읽기", "type": "main", "index": 0}]]
+    },
+    "MCP로 AWS 글 7개 읽기": {
       "main": [
         [
           {
@@ -286,6 +336,9 @@
           }
         ]
       ]
+    },
+    "1분마다 Discord 발송 확인": {
+      "main": [[{"node": "Discord로 후보 목록 보내기", "type": "main", "index": 0}]]
     }
   },
   "pinData": {},

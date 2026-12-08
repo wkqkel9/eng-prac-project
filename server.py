@@ -19,6 +19,7 @@ import search as semantic_search
 from learning_service import AdminReportService, DocumentStore, LearningService, LearningError, now
 from practice_modes import PracticeModes, SCENARIOS, identifier as practice_identifier
 from practice_trial import TRIAL_LIMITS, TRIAL_ROUTES, TrialExhausted, TrialPending, TrialQuota
+from project_env import aws_monitor_state_dir, load_env_file
 from training_commands import (
     CATEGORIES, LEVELS as CEFR_LEVELS, SYSTEM_PROMPT, TOOLS, FOLLOWUP_TOOL, TOPIC_MAX_LENGTH, PASS_THROUGH_TOOL,
     resolve_tool_call, short_clarification_reply, valid_pending, valid_topic,
@@ -59,18 +60,7 @@ CEFR_GUIDES = {
     "B2+": "Use 20 to 28 words. Explain a nuanced professional choice, result, or trade-off without sounding overly formal.",
 }
 
-def _load_env_file():
-    env_path = ROOT / ".env"
-    if not env_path.exists():
-        return
-    for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, value = line.split("=", 1)
-        os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
-
-_load_env_file()
+load_env_file()
 
 # ----- Authentication helpers -----
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -749,8 +739,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def _aws_review_key_path():
-        default_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "my-agent-aws-monitor"
-        return Path(os.environ.get("AWS_MONITOR_STATE_DIR") or default_dir) / "inbox.key"
+        return aws_monitor_state_dir() / "inbox.key"
 
     def _aws_review_request(self, *, day=None, action=None, payload=None):
         base = "http://127.0.0.1:8808/api/aws-reviews"

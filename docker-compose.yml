@@ -19,3 +19,4 @@ services:
       NVIDIA_NIM_MODEL: ${NVIDIA_NIM_MODEL:-nvidia/nemotron-3-8b-instruct}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      MASTER_ACCOUNT_ID: ${MASTER_ACCOUNT_ID:-}

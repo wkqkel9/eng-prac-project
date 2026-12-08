@@ -2,9 +2,13 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-compose() { docker compose -f automation/compose.yml "$@"; }
+compose() {
+    bash bin/compose_with_env.sh -f automation/compose.yml "$@"
+}
 
-export AWS_MONITOR_STATE_DIR="${AWS_MONITOR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/my-agent-aws-monitor}"
+AWS_MONITOR_STATE_DIR=$(python3 project_env.py aws-monitor-state-dir)
+export AWS_MONITOR_STATE_DIR
+compose config --quiet
 install -d -m 700 "$AWS_MONITOR_STATE_DIR"
 python3 - "$AWS_MONITOR_STATE_DIR/inbox.key" <<'PY'
 import os
