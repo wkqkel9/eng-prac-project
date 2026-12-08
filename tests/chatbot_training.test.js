@@ -107,6 +107,15 @@ async function send(text, reply) {
   assert.equal(logChildren.some(n => n.dataset.typing === 'true'), false, 'typing bubble must be removed once reply arrives');
   assert.equal(logChildren.at(-1).textContent, '영어 예문이에요.');
 
+  // Verify initial AI disclosure and blank-input guard.
+  assert(messages.some(m => m.includes('AI 학습 도우미') && m.includes('참고용')), 'initial AI notice must be shown');
+  const reqBeforeBlank = requests.length;
+  get('#chatInput').value = '   ';
+  await get('#chatForm').listeners.submit({preventDefault() {}});
+  assert.equal(requests.length, reqBeforeBlank, 'blank chat submit must not send a request');
+  assert.equal(get('#chatStatus').hidden, false, 'blank chat submit shows user guidance');
+  assert.match(get('#chatStatus').textContent, /입력해 주세요/);
+
   for (const message of ['ㅎㅇ', 'ㅁㄴㅇㄹ??', '“오랜만이야”는 영어로 뭐야?']) {
     await send(message, {handled: false});
     assert.equal(requests.at(-1).message, message);

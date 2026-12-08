@@ -1,6 +1,8 @@
 """Read-only AI tutoring via the Narnia ChatGPT CLI bridge."""
 
 import json
+import os
+import re
 import subprocess
 from http import HTTPStatus
 from threading import BoundedSemaphore
@@ -11,6 +13,9 @@ MAX_HISTORY = 12
 MAX_HISTORY_ITEM_CHARS = 1000
 CLI_TIMEOUT = 90
 CHAT_SLOTS = BoundedSemaphore(2)
+JSON_SLOTS = BoundedSemaphore(3)
+CLI_PATH = "/usr/local/bin/chatgpt-cli"
+_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 SYSTEM_PROMPT = """너는 영어 서비스 typing의 AI 학습 도우미야. ChatGPT CLI(OpenAI Codex CLI)로 응답해.
 이력이 없는 첫 답변에서 AI 학습 도우미임을 자연스럽게 밝혀. 이후에는 반복하지 말고, 신원을 물으면 ChatGPT CLI로 연결된 AI라고 답해.
 한국어 질문에는 간결한 한국어와 짧은 영어 예문으로 답해. 초급자의 질문과 영어 표현 교정을 도와줘.
@@ -68,3 +73,54 @@ def answer(body):
         if isinstance(reply, str) and reply.strip():
             return HTTPStatus.OK, {"reply": reply.strip()}
     return HTTPStatus.BAD_GATEWAY, {"error": "AI 답변을 받아오지 못했어요. 잠시 후 다시 시도해 주세요."}
+
+
+def _extract_json_object(text):
+    if not isinstance(text, str):
+        return None
+    cleaned = _CODE_FENCE_RE.sub("", text.strip()).strip()
+    candidates = [cleaned]
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start:end + 1])
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def ask_json(system_prompt, user_prompt, timeout=35):
+    """Fallback structured JSON helper via built-in ChatGPT CLI when external LLM keys are absent."""
+    if not os.path.isfile(CLI_PATH):
+        return None
+    if not JSON_SLOTS.acquire(blocking=False):
+        return None
+    try:
+        completed = subprocess.run(
+            [CLI_PATH, "--json"],
+            input=json.dumps({
+                "system": system_prompt,
+                "message": user_prompt,
+                "history": [],
+                "effort": "low",
+                "timeout": timeout,
+            }, ensure_ascii=False),
+            encoding="utf-8",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout + 10,
+            check=False,
+        )
+        result = json.loads(completed.stdout)
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return None
+    finally:
+        JSON_SLOTS.release()
+
+    if not isinstance(result, dict) or completed.returncode != 0 or result.get("ok") is not True:
+        return None
+    return _extract_json_object(result.get("reply"))

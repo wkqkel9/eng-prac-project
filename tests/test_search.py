@@ -41,6 +41,16 @@ class SearchTest(unittest.TestCase):
         self.assertIn("미래", results[0][1])
         self.assertEqual(1, results[0][0])
 
+    def test_missing_embedding_dependency_falls_back_to_lexical(self):
+        from unittest.mock import patch
+
+        with patch("embed.get_model", side_effect=ImportError("No module named 'sentence_transformers'")):
+            index = search.prepare_index(self.path, backend="embedding")
+        self.assertEqual("lexical", index.backend)
+        results = search.search("반복하는 습관", index, top_k=2)
+        self.assertEqual(2, len(results))
+        self.assertIn("현재 시제", results[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -271,7 +271,7 @@ def _call_chat_completion(payload, decode):
                 headers=headers,
                 method="POST"
             )
-            with urllib.request.urlopen(req, timeout=12) as response:
+            with urllib.request.urlopen(req, timeout=20) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
                 choice = res_data["choices"][0]
                 if choice.get("finish_reason") == "length":
@@ -285,7 +285,7 @@ def _call_chat_completion(payload, decode):
 
 
 def _call_llm_json(system_prompt: str, user_prompt: str, prefer: str = "groq"):
-    return _call_chat_completion({
+    result = _call_chat_completion({
         "messages": [
             {"role": "system", "content": system_prompt + "\nYou must format your entire response as a valid JSON object."},
             {"role": "user", "content": user_prompt + "\nReturn strictly JSON."},
@@ -293,6 +293,12 @@ def _call_llm_json(system_prompt: str, user_prompt: str, prefer: str = "groq"):
         "temperature": 0.2,
         "response_format": {"type": "json_object"},
     }, lambda message: json.loads(message["content"]))
+    if result is not None:
+        return result
+    return ai_chat.ask_json(
+        system_prompt + "\nOutput strictly one valid JSON object with no markdown fences or extra text.",
+        user_prompt + "\nReturn strictly a JSON object.",
+    )
 
 
 def _call_training_command(text, pending=None):
@@ -305,7 +311,7 @@ def _call_training_command(text, pending=None):
         prompt += " The pending clarification asks for: " + ", ".join(pending["missing"]) + "."
     else:
         tools = [tool for tool in TOOLS if tool["function"]["name"] != FOLLOWUP_TOOL]
-    return _call_chat_completion({
+    result = _call_chat_completion({
         "messages": [
             {"role": "system", "content": prompt},
             {"role": "user", "content": text},
@@ -316,6 +322,36 @@ def _call_training_command(text, pending=None):
         "temperature": 0,
         "max_completion_tokens": 1024,
     }, lambda message: resolve_tool_call(message, text, pending))
+    if result is not None:
+        return result
+    tool_catalog = [
+        {"name": tool["function"]["name"], "description": tool["function"]["description"],
+         "parameters": tool["function"]["parameters"]["properties"]}
+        for tool in tools
+    ]
+    cli_prompt = (
+        prompt
+        + "\nReturn strictly one JSON object: {\"tool\": \"<tool_name or null>\", \"arguments\": {...}}. "
+        + "If no tool applies (e.g. English grammar or general English question), return {\"tool\": null, \"arguments\": {}}.\n"
+        + "Available tools: " + json.dumps(tool_catalog, ensure_ascii=False)
+    )
+    parsed = ai_chat.ask_json(cli_prompt, text, timeout=25)
+    if not isinstance(parsed, dict):
+        return None
+    tool_name = parsed.get("tool")
+    if not tool_name:
+        return {"handled": False}
+    if not isinstance(tool_name, str):
+        return None
+    arguments = parsed.get("arguments")
+    if not isinstance(arguments, dict):
+        arguments = {}
+    return resolve_tool_call({
+        "tool_calls": [{
+            "type": "function",
+            "function": {"name": tool_name, "arguments": json.dumps(arguments, ensure_ascii=False)},
+        }]
+    }, text, pending)
 
 
 class AgentHandler(SimpleHTTPRequestHandler):
@@ -1177,10 +1213,10 @@ class AgentHandler(SimpleHTTPRequestHandler):
         choice = str(data.get("choice", "")).strip()
         if choice == "1":
             lines = [
-                "[typing] 영작 Agent",
-                "- 소개·영작·필사·Docs: 정적 프론트엔드",
-                "- FAQ 대화: data/faq.txt",
-                "- 권한 사용 기록: Supabase",
+                "[typing] 실전 영어 워크스페이스",
+                "- 3대 훈련: 60초 영작 즉시 교정 · 매일 AWS 공식 글 번역 · 꼬리 질문 영어 면접",
+                "- AI 도우미: ChatGPT CLI 영어 질문 · 말로 설정 변경(Tool Call) · RAG 문법 검색",
+                "- 기록·보안: 비회원 HttpOnly 쿠키 격리(SQLite) · 회원 Supabase RLS · 근거 검증 리포트",
             ]
             self._send_json(HTTPStatus.OK, {"choice": "1", "message": "\n".join(lines)})
             return
@@ -1232,13 +1268,16 @@ class AgentHandler(SimpleHTTPRequestHandler):
             return
 
         try:
-            if SEARCH_INDEX is None:
-                SEARCH_INDEX = semantic_search.prepare_index()
-            results = semantic_search.search(question, index=SEARCH_INDEX, top_k=3)
+            with SEARCH_LOCK:
+                if SEARCH_INDEX is None:
+                    SEARCH_INDEX = semantic_search.prepare_index()
+                results = semantic_search.search(question, index=SEARCH_INDEX, top_k=3)
+                backend = SEARCH_INDEX.backend
         except Exception as error:
+            print(f"Grammar search failed: {type(error).__name__}")
             self._send_json(
-                HTTPStatus.INTERNAL_SERVER_ERROR,
-                {"error": f"문법 검색을 실행하지 못했습니다: {error}"},
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {"error": "문법 검색을 일시적으로 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."},
             )
             return
 
@@ -1246,6 +1285,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
             HTTPStatus.OK,
             {
                 "question": question,
+                "backend": backend,
                 "results": [
                     {"rank": rank, "score": round(float(score), 3), "text": note}
                     for rank, (score, note) in enumerate(results, 1)
@@ -1709,12 +1749,21 @@ class AgentHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
             return
 
-        korean = payload.get("korean", "")
-        target_expression = payload.get("target_expression", "")
-        reference_answer = payload.get("reference_answer", "")
-        category = payload.get("category", "")
+        korean = str(payload.get("korean", "")).strip()
+        target_expression = str(payload.get("target_expression", "")).strip()
+        reference_answer = str(payload.get("reference_answer", "")).strip()
+        category = str(payload.get("category", "")).strip()
         user_text = str(payload.get("user_text", "")).strip()
-        time_spent = int(payload.get("time_spent", 0))
+        if not user_text or len(user_text) > 500:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "영작 답안을 1~500자 이내로 입력해 주세요."})
+            return
+        if not korean or len(korean) > 500:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "채점할 문제 내용을 확인해 주세요."})
+            return
+        try:
+            time_spent = max(0, min(3600, int(payload.get("time_spent", 0))))
+        except (TypeError, ValueError):
+            time_spent = 0
         user_id = _auth_user(self)
         expression_id = payload.get("expression_id", "")
         training_mode = payload.get("training_mode", "")
@@ -1726,9 +1775,8 @@ class AgentHandler(SimpleHTTPRequestHandler):
             "You are a supportive, sharp native English coach. "
             "Grade against the Korean prompt. Accept equivalent vocabulary and sentence structures. "
             "The reference answer is illustrative. Mention the target expression only as an optional suggestion. "
-            "Use correct when all important meanings are conveyed and errors do not impair comprehension. "
-            "Use partial when the main situation is conveyed but an important detail such as intensity, negation, "
-            "or timing is missing, or an error obscures part of the meaning. "
+            "Use correct when all important meanings are conveyed and there are no clear grammar errors. "
+            "Use partial when the main situation is conveyed but there is a clear grammar error (such as wrong verb form like 'for share' instead of 'for sharing', wrong tense, or missing required article) or an important detail such as intensity, negation, or timing is missing. "
             "Use incorrect when the main situation changes or cannot be understood. "
             "For 갑자기 비가 쏟아졌다, 'It suddenly began to pour' is correct, "
             "'It suddenly rained' is partial, and 'It suddenly stopped raining' is incorrect. "

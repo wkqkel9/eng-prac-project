@@ -69,3 +69,28 @@ class AiChatTest(unittest.TestCase):
             status, response = self.request({"message": "안녕"})
         self.assertEqual(503, status)
         self.assertNotIn("internal detail", response["error"])
+
+    def test_ask_json_parses_fenced_json_and_powers_llm_fallback(self):
+        fenced = json.dumps({"ok": True, "reply": '```json\n{"korean": "회의를 시작할게요.", "reference_answer": "Let us start the meeting."}\n```'})
+        with patch.dict("os.environ", {}, clear=True), \
+             patch("os.path.isfile", return_value=True), \
+             patch("subprocess.run", return_value=CompletedProcess([], 0, fenced)):
+            parsed = server._call_llm_json("sys", "user")
+        self.assertEqual("회의를 시작할게요.", parsed["korean"])
+
+    def test_training_command_cli_fallback_still_blocks_inquiries(self):
+        cli_tool = json.dumps({"ok": True, "reply": '{"tool": "change_practice_settings", "arguments": {"interview_length": 5}}'})
+        with patch("server._call_chat_completion", return_value=None), \
+             patch("os.path.isfile", return_value=True), \
+             patch("subprocess.run", return_value=CompletedProcess([], 0, cli_tool)):
+            ok = server._call_training_command("면접 5개 질문으로 바꿔 줘")
+            blocked = server._call_training_command("면접 5개 질문으로 바꿀 수 있어?")
+        self.assertEqual({"handled": True, "action": {"interview_length": "5"}}, ok)
+        self.assertIsNone(blocked["action"])
+
+    def test_assess_rejects_blank_input_before_llm(self):
+        with patch("server._call_llm_json") as model:
+            status, response = self.request({"korean": "안녕하세요.", "user_text": "   "}, path="/api/assess")
+        self.assertEqual(400, status)
+        self.assertIn("입력해 주세요", response["error"])
+        model.assert_not_called()

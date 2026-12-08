@@ -2524,3 +2524,200 @@ textarea:disabled { opacity: 0.6; }
   color: var(--muted);
   word-break: keep-all;
 }
+
+/* ── Intro Before -> After Value Strip & Sample Notice ─────────── */
+.intro-value-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px 14px;
+  margin: 22px 0 6px;
+}
+.value-card {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.value-card.is-after {
+  border-color: rgba(45, 106, 79, 0.34);
+  background: linear-gradient(135deg, rgba(45, 106, 79, 0.055), rgba(255, 255, 255, 0.96));
+}
+.value-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.value-card-head strong {
+  font-size: 14.5px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.value-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.value-pill.is-before {
+  background: rgba(185, 74, 52, 0.11);
+  color: #9b3522;
+}
+.value-pill.is-after {
+  background: rgba(45, 106, 79, 0.13);
+  color: #1f5c42;
+}
+.value-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: var(--ink-soft);
+}
+.value-arrow {
+  align-self: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.showcase-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sample-notice-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(164, 91, 16, 0.1);
+  color: #8a4b0b;
+  border: 1px solid rgba(164, 91, 16, 0.22);
+}
+
+/* ── Troubleshooting Evidence Grid ─────────────────────────────── */
+.troubleshooting-section {
+  padding: 36px 0 28px;
+  border-top: 1px solid var(--line);
+}
+.troubleshooting-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.ts-card {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ts-card-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ts-card-head strong {
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.ts-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-subtle);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+.ts-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.56;
+  color: var(--ink-soft);
+}
+.ts-card code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+}
+
+@media (max-width: 760px) {
+  .intro-value-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .value-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+    line-height: 1;
+  }
+  .troubleshooting-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .app-main { padding: 18px 14px 108px; }
+  .intro-actions { width: 100%; }
+  .intro-actions > .button,
+  .intro-actions > .intro-secondary {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .writing-form-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-right: 56px;
+  }
+  .writing-form-actions > .status {
+    flex: 1 1 100%;
+  }
+  .writing-form-actions > button {
+    flex: 0 1 auto;
+    min-height: 40px;
+  }
+  .chat-fab {
+    width: 46px;
+    height: 46px;
+    right: 12px;
+    bottom: 12px;
+  }
+  .chat-panel {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: 68px;
+  }
+  .learning-actions {
+    flex-wrap: wrap;
+    padding-right: 52px;
+  }
+  .learning-actions > button {
+    flex: 1 1 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+}

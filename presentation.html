@@ -7,7 +7,7 @@
   <meta name="description" content="typing 3분 발표 키노트 슬라이드 (12장 · 기능별 라이브 워크스루 내장)">
   <title>typing — 3분 발표 키노트 (12 Slides)</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./app/css/presentation.css?v=20261208p10">
+  <link rel="stylesheet" href="./app/css/presentation.css?v=20261208p11">
 </head>
 <body>
   <div class="deck-bg-grid" aria-hidden="true"></div>
@@ -57,15 +57,25 @@
       <!-- =========================================================
            01: 표지 (INTRO · 10초)
            ========================================================= -->
-      <article class="slide is-active" data-slide-index="0" data-chapter="intro" data-chapter-label="INTRO" data-duration="8초" data-section="COVER" data-title="표지 · 실전 영어 워크스페이스 typing" data-note="안녕하세요.&#10;직접 쓰고, 읽고, 답하는 실전 영어 워크스페이스 **typing**을 발표하겠습니다.&#10;**2분 30초** 동안 핵심 기능과 기술을 소개하고, 바로 **라이브 시연**해 드리겠습니다.">
+      <article class="slide is-active" data-slide-index="0" data-chapter="intro" data-chapter-label="INTRO" data-duration="8초" data-section="COVER" data-title="표지 · 실전 영어 워크스페이스 typing" data-note="안녕하세요.&#10;업무 메일·AWS 공식 문서·영어 면접을 준비하는 IT 학습자를 위한 실전 영어 워크스페이스 **typing**입니다.&#10;눈으로만 읽고 막히던 영어를 **60초 직접 출력·즉시 교정 루프**로 바꿨고, 지금부터 핵심 기능과 기술·검증 근거를 소개한 뒤 바로 **라이브 시연**해 드리겠습니다.">
         <div class="slide-canvas layout-cover">
           <div class="cover-main">
             <div class="kicker-row">
               <span class="kicker-dot" aria-hidden="true"></span>
-              <span class="kicker-text">REAL-WORLD ENGLISH WORKSPACE · PBL 01–08</span>
+              <span class="kicker-text">REAL-WORLD ENGLISH WORKSPACE · PBL 01–09</span>
             </div>
             <h1 class="display-title">직접 쓰고, 읽고, 답하는<br><span class="accent-text">실전 영어 typing</span></h1>
-            <p class="cover-lead">60초 영작 · 매일 AWS 원문 번역 · 꼬리 질문 영어 면접을<br>하나의 AI·자동화 워크스페이스로 통합했습니다.</p>
+            <p class="cover-lead">업무 메일 · AWS 공식 문서 · 영어 면접을 준비하는 IT·개발 학습자를 위해,<br>눈으로만 읽던 영어를 60초 직접 출력과 즉시 교정 루프로 바꿨습니다.</p>
+            <div class="cover-ba-strip" aria-label="Before에서 After로 변화 요약">
+              <div class="cover-ba-item is-before">
+                <span class="cover-ba-pill is-before">BEFORE</span>
+                <span>단어 암기·눈으로만 독해 → 실전 메일·면접 말문 막힘</span>
+              </div>
+              <div class="cover-ba-item is-after">
+                <span class="cover-ba-pill is-after">AFTER</span>
+                <span>60초 영작 즉시 교정 · 매일 AWS 번역 · 꼬리 질문 면접 루프</span>
+              </div>
+            </div>
             <div class="cover-chips">
               <button type="button" class="chip is-mint" data-goto-slide="2">PART 01 배경</button>
               <button type="button" class="chip" data-goto-slide="3">PART 02 핵심 기능 3</button>
@@ -77,7 +87,7 @@
               <span class="meta-sep" aria-hidden="true">·</span>
               <span><strong>3분</strong> Keynote</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span><strong>01–08회</strong> 풀스택 AI 통합</span>
+              <span><strong>01–09회</strong> 풀스택 AI·QA 통합</span>
             </div>
           </div>
 
@@ -108,7 +118,7 @@
                 <div class="orbit-row">
                   <span class="orbit-num">03</span>
                   <div class="orbit-copy">
-                    <span class="orbit-name">AUTOMATE</span>
+                    <span class="orbit-name">AUTOMATE &amp; GUARD</span>
                     <span class="orbit-desc">RAG · Tool Call · n8n · RLS</span>
                   </div>
                   <span class="orbit-val is-cyan">매일 공급</span>
@@ -117,7 +127,7 @@
               <div class="studio-meter">
                 <div class="meter-head">
                   <span>실전 영어 학습 루프 가동 중</span>
-                  <span class="meter-pct">PBL 01–08 READY</span>
+                  <span class="meter-pct">PBL 01–09 READY</span>
                 </div>
                 <div class="meter-track"><div class="meter-fill"></div></div>
               </div>
@@ -177,7 +187,7 @@
                 <span class="agenda-range">08–11장 · 61초</span>
               </div>
               <h3>기술·운영 3가지</h3>
-              <p class="agenda-desc">PBL 01–08회차 기술을 서비스 흐름 안에 녹인 AI·자동화·보안 구조</p>
+              <p class="agenda-desc">PBL 01–09회차 기술을 서비스 흐름 안에 녹인 AI·자동화·보안·트러블슈팅 구조</p>
               <div class="agenda-subtags">
                 <span>① AI 도우미</span>
                 <span>② 매일 자동화</span>
@@ -610,7 +620,7 @@
               <span class="eyebrow-tag is-amber">PART 03 · ARCHITECTURE &amp; OPS (3가지)</span>
               <h2 class="slide-headline">서비스를 굴리는 <span class="accent-amber">핵심 기술 3가지</span></h2>
             </div>
-            <span class="header-hint-pill">PBL 01–08회차 서비스 통합</span>
+            <span class="header-hint-pill">PBL 01–09회차 서비스 통합</span>
           </div>
 
           <div class="bento-three">
@@ -666,7 +676,7 @@
             </button>
           </div>
 
-          <div class="pbl-strip" aria-label="PBL 01회부터 08회 통합 요약">
+          <div class="pbl-strip" aria-label="PBL 01회부터 09회 통합 요약">
             <span><em>01</em> Docker·HTTP</span>
             <span><em>02</em> AI 교정·SQLite</span>
             <span><em>03</em> 로컬 RAG</span>
@@ -675,6 +685,7 @@
             <span><em>06</em> 근거 보고서</span>
             <span><em>07</em> 읽기 전용 MCP</span>
             <span><em>08</em> n8n·Discord</span>
+            <span><em>09</em> QA·방어·30초</span>
           </div>
         </div>
       </article>
@@ -693,7 +704,7 @@
             <span class="eyebrow-tag is-mint">PART 03 · 기술 1 / 3 · PBL 03·05회</span>
             <h2 class="slide-headline">막히면 화면 안에서<br><span class="accent-text">말로 바로 해결</span></h2>
             <ul class="keyword-list">
-              <li><span class="kw-dot"></span><span><strong>RAG 검색(임베딩+BM25)</strong>으로 문법 질문에 가까운 원문 3줄·점수 즉시 탐색</span></li>
+              <li><span class="kw-dot"></span><span><strong>RAG 검색(임베딩+BM25)</strong>으로 원문 3줄·점수 탐색 (경량 환경 BM25 자동 폴백)</span></li>
               <li><span class="kw-dot"></span><span><strong>Tool Call</strong>로 말 한마디에 난이도·주제 설정 즉시 반영</span></li>
               <li><span class="kw-dot"></span><span><strong>LangGraph 체크포인트</strong>로 약한 표현 복습을 15분 내 승인·재개</span></li>
             </ul>
@@ -1006,12 +1017,12 @@
       <!-- =========================================================
            11: PART 03 · ③/3 · 보안 & 근거 검증 [라이브 게이지] (15초)
            ========================================================= -->
-      <article class="slide" data-slide-index="10" data-chapter="part3" data-chapter-label="PART 03 · ③ 보안·검증" data-duration="14초" data-section="PART 03 · 3/3" data-walkthrough="trust" data-title="기술 ③ 신뢰성 · RLS 보안과 근거 대조 분석" data-note="세 번째는 **보안과 근거 검증**입니다.&#10;**Supabase RLS**와 **HttpOnly 쿠키**로 기록을 격리해 관리자 화면에도 **답안 원문은 0건** 노출됩니다.&#10;학습 리포트 숫자도 **파이썬 코드로 100% 재검증**하고, **CI와 Docker**로 품질을 지켰습니다.">
+      <article class="slide" data-slide-index="10" data-chapter="part3" data-chapter-label="PART 03 · ③ 보안·검증" data-duration="14초" data-section="PART 03 · 3/3" data-walkthrough="trust" data-title="기술 ③ 신뢰성 · RLS 보안, 검증 &amp; 트러블슈팅" data-note="세 번째는 **보안과 근거 검증, 실제 오류 해결**입니다.&#10;**Supabase RLS**와 **HttpOnly 쿠키**로 기록을 격리하고, Git 비밀값과 관리자 답안 원문 노출은 모두 **0건**입니다.&#10;왼쪽은 예시 리포트 화면이며 실제 서비스에서는 숫자를 코드로 재검증하고, 배포 중 발견한 RAG 500·빈 입력 차감·중복 카드·모바일 메뉴 오류도 테스트로 해결했습니다.">
         <div class="slide-canvas layout-trust">
           <div class="slide-head-row">
             <div class="slide-head">
-              <span class="eyebrow-tag">PART 03 · 기술 3 / 3 · PBL 04·06회</span>
-              <h2 class="slide-headline">기록은 안전하게, <span class="accent-text">분석은 근거로 검증</span></h2>
+              <span class="eyebrow-tag">PART 03 · 기술 3 / 3 · PBL 04·06·09회</span>
+              <h2 class="slide-headline">기록은 안전하게, <span class="accent-text">오류는 근거로 해결</span></h2>
             </div>
             <div class="head-right-tools">
               <div class="substep-bar" aria-label="PART 03 하위 항목">
@@ -1026,25 +1037,28 @@
           <div class="trust-split live-demo-window is-bare" data-demo="trust" data-step="2">
             <section class="chart-panel">
               <div class="panel-top">
-                <strong>근거 대조 학습 리포트</strong>
-                <span class="verify-pill" id="wtVerifyPill">원본 숫자 코드 100% 일치 ✓</span>
+                <div class="panel-title-wrap">
+                  <strong>근거 대조 학습 리포트</strong>
+                  <span class="sample-tag">예시 화면 · 샘플 수치</span>
+                </div>
+                <span class="verify-pill" id="wtVerifyPill">원본 숫자 코드 100% 대조 ✓</span>
               </div>
               <div class="bar-metrics">
                 <div class="bar-row">
-                  <div class="bar-labels"><span>영작 정답률</span><strong>84%</strong></div>
+                  <div class="bar-labels"><span>영작 정답률 (예시)</span><strong>84%</strong></div>
                   <div class="bar-track"><div class="bar-fill is-mint" data-target-width="84%" style="width:84%"></div></div>
                 </div>
                 <div class="bar-row">
-                  <div class="bar-labels"><span>교정 표현 누적</span><strong>28개</strong></div>
+                  <div class="bar-labels"><span>교정 표현 누적 (예시)</span><strong>28개</strong></div>
                   <div class="bar-track"><div class="bar-fill is-amber" data-target-width="70%" style="width:70%"></div></div>
                 </div>
                 <div class="bar-row">
-                  <div class="bar-labels"><span>면접 · AWS 번역 완료</span><strong>14회</strong></div>
+                  <div class="bar-labels"><span>면접 · AWS 번역 완료 (예시)</span><strong>14회</strong></div>
                   <div class="bar-track"><div class="bar-fill is-cyan" data-target-width="58%" style="width:58%"></div></div>
                 </div>
               </div>
               <div class="panel-foot-row">
-                <span class="panel-foot">검토 실패 시 기존 승인본 유지 · 원본 기록 링크 추적</span>
+                <span class="panel-foot">AI 피드백 참고용 고지 · Git 비밀값 0건 · 빈 입력 400 차단</span>
               </div>
             </section>
 
@@ -1070,11 +1084,11 @@
                   <span>role=master 메타데이터만 읽기 허용</span>
                 </div>
               </div>
-              <div class="shield-row">
-                <span class="shield-tag is-cyan">품질</span>
+              <div class="shield-row is-cyan">
+                <span class="shield-tag is-cyan">해결 근거</span>
                 <div class="shield-copy">
-                  <strong>CI 자동 테스트 · Docker 동일 실행</strong>
-                  <span>임베딩 모델 포함 · 데이터 볼륨 분리</span>
+                  <strong>실제 오류 4건 수정 &amp; 자동 테스트 검증</strong>
+                  <span>RAG 500 폴백 · 배포 AI 연결 · 빈 입력 400 · 중복 카드 1→0</span>
                 </div>
               </div>
             </section>
@@ -1084,8 +1098,8 @@
             <span class="glossary-badge is-cyan">참고</span>
             <div class="glossary-items">
               <span class="glossary-item"><strong>RLS (행 단위 보안):</strong> 로그인한 본인 기록만 조회·수정하도록 DB에서 격리</span>
-              <span class="glossary-item"><strong>HttpOnly 쿠키:</strong> 브라우저 스크립트가 읽지 못하게 보호한 비회원 임시 쿠키</span>
-              <span class="glossary-item"><strong>CI / Docker:</strong> 변경마다 자동 테스트를 실행하고 동일 환경으로 배포</span>
+              <span class="glossary-item"><strong>비밀값 0건:</strong> .env Git 제외·클라이언트 노출 0건 · API 빈 입력 400 방어</span>
+              <span class="glossary-item"><strong>트러블슈팅:</strong> 앱 아키텍처 탭에서 커밋·테스트 기반 해결 내역 4건 확인 가능</span>
             </div>
           </aside>
         </div>
@@ -1150,8 +1164,8 @@
               <a class="launch-card is-subtle" href="./index.html#architecture">
                 <span class="launch-num">MAP 04</span>
                 <div class="launch-copy">
-                  <strong>01~08회 아키텍처 지도</strong>
-                  <span>수업 기술 연결 위치 확인</span>
+                  <strong>01~09회 아키텍처 · 트러블슈팅</strong>
+                  <span>수업 기술 연결과 오류 해결 근거</span>
                 </div>
                 <span class="launch-go">열기 →</span>
               </a>

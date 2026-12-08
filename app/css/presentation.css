@@ -666,11 +666,60 @@ a:focus-visible {
 
 .cover-lead {
   margin: 0;
-  font-size: 1.04rem;
-  line-height: 1.56;
+  font-size: 1.02rem;
+  line-height: 1.54;
   font-weight: 600;
   color: var(--text-secondary);
   word-break: keep-all;
+}
+
+.cover-ba-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+}
+
+.cover-ba-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-secondary);
+  word-break: keep-all;
+}
+
+.cover-ba-item.is-after {
+  color: var(--text-primary);
+}
+
+.cover-ba-pill {
+  flex: 0 0 auto;
+  min-width: 58px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 7px;
+  border-radius: 999px;
+}
+
+.cover-ba-pill.is-before {
+  background: rgba(255, 117, 102, 0.16);
+  color: #ff9c91;
+  border: 1px solid rgba(255, 117, 102, 0.34);
+}
+
+.cover-ba-pill.is-after {
+  background: var(--mint-soft);
+  color: var(--mint);
+  border: 1px solid var(--mint-border);
 }
 
 .cover-chips {
@@ -3370,6 +3419,25 @@ a:focus-visible {
 
 .shield-row.is-mint { border-color: var(--mint-border); }
 .shield-row.is-amber { border-color: var(--amber-border); }
+.shield-row.is-cyan { border-color: rgba(86, 204, 242, 0.36); }
+
+.panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sample-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid var(--amber-border);
+}
 
 .shield-tag {
   min-width: 60px;

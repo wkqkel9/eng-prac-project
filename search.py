@@ -62,9 +62,19 @@ def prepare_index(path=DATA_PATH, backend=None, encoder=None):
     vectors = ()
     if backend == "embedding":
         if encoder is None:
-            from embed import get_model
-            encoder = get_model()
-        vectors = tuple(encoder.encode(notes)) if notes else ()
+            try:
+                from embed import get_model
+                encoder = get_model()
+            except (ImportError, OSError, RuntimeError):
+                backend = "lexical"
+                encoder = None
+        if backend == "embedding" and encoder is not None:
+            try:
+                vectors = tuple(encoder.encode(notes)) if notes else ()
+            except (OSError, RuntimeError, ValueError):
+                backend = "lexical"
+                encoder = None
+                vectors = ()
     return SearchIndex(tuple(notes), counts, document_frequency, average_length, vectors, encoder, backend)
 
 

@@ -487,7 +487,7 @@ async function requestAiReply(message, history = []) {
     mode = 'menu';
     pendingSettings = null;
     input.placeholder = '영어 질문이나 연습 요청을 입력하세요';
-    if (announce) appendMessage('영어를 질문하거나, 연습 주제와 난이도를 말로 바꿔 보세요. AI 답변을 위해 질문과 최근 AI 대화는 ChatGPT CLI에 전달돼요.');
+    if (announce) appendMessage('안녕하세요! typing AI 학습 도우미입니다. 영어 질문, 연습 주제·난이도 변경, 문법 검색을 이용할 수 있어요. (AI 답변은 참고용이며, 질문과 최근 AI 대화는 ChatGPT CLI에 전달돼요.)');
     renderChoices([
       { label: 'AI에게 영어 질문', action: openAiChat },
       { label: '1. 프로젝트 소개',    action: () => selectMenu('1', '1. 프로젝트 소개') },
@@ -692,12 +692,30 @@ async function requestAiReply(message, history = []) {
     if (event.key === 'Escape' && !authBox?.open && !panel.hidden) setOpen(false);
   });
 
+  input.addEventListener('input', () => {
+    if (status && !status.hidden) {
+      status.hidden = true;
+      status.textContent = '';
+    }
+  });
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
     const value = input.value.trim();
     input.value = '';
-    if (!value) return;
+    if (!value) {
+      if (status) {
+        status.textContent = '질문이나 연습 명령을 먼저 입력해 주세요.';
+        status.hidden = false;
+      }
+      input.focus();
+      return;
+    }
+    if (status) {
+      status.hidden = true;
+      status.textContent = '';
+    }
     if (mode === 'ai') return sendAiChat(value);
     const reviewDecision = pendingSettings ? /^시작[.!]?$/ : /^(시작|취소)[.!]?$/;
     if (window.hasPendingReview?.() && reviewDecision.test(value)) {

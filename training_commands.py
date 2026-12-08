@@ -246,6 +246,8 @@ def resolve_tool_call(message, text, pending=None):
         return no_action
     if name == "change_practice_settings":
         missing = arguments.pop("ask_for", [])
+        if isinstance(arguments.get("interview_length"), int) and not isinstance(arguments.get("interview_length"), bool):
+            arguments["interview_length"] = str(arguments["interview_length"])
         if not valid_settings(arguments) or not isinstance(missing, list):
             return no_action
         if missing:

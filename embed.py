@@ -20,6 +20,39 @@ def _local_snapshot_dir(cache_dir):
     return snapshots[0] if snapshots else None
 
 
+class _TransformersEncoder:
+    """Mean-pooling encoder using local HuggingFace snapshot when sentence-transformers is absent."""
+
+    def __init__(self, model_dir):
+        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        try:
+            torch.set_num_threads(1)
+        except RuntimeError:
+            pass
+        self._torch = torch
+        self._tokenizer = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
+        self._model = AutoModel.from_pretrained(str(model_dir), local_files_only=True)
+        self._model.eval()
+
+    def encode(self, text):
+        torch = self._torch
+        single = isinstance(text, str)
+        batch = [text] if single else list(text)
+        if not batch:
+            return []
+        encoded = self._tokenizer(batch, padding=True, truncation=True, max_length=256, return_tensors="pt")
+        with torch.no_grad():
+            output = self._model(**encoded)
+            mask = encoded["attention_mask"].unsqueeze(-1).expand(output.last_hidden_state.size()).float()
+            pooled = (output.last_hidden_state * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-9)
+            vectors = pooled.cpu().tolist()
+        return vectors[0] if single else vectors
+
+
 def get_model(download=False):
     global _MODEL
     if _MODEL is not None:
@@ -35,9 +68,15 @@ def get_model(download=False):
         os.environ.pop("HF_HUB_OFFLINE", None)
         os.environ.pop("TRANSFORMERS_OFFLINE", None)
 
-    from sentence_transformers import SentenceTransformer
-
     snapshot = None if download else _local_snapshot_dir(cache_dir)
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError:
+        if snapshot is not None:
+            _MODEL = _TransformersEncoder(snapshot)
+            return _MODEL
+        raise
+
     if snapshot is not None:
         _MODEL = SentenceTransformer(str(snapshot), local_files_only=True)
     else:

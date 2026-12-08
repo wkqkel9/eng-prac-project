@@ -118,13 +118,57 @@
       bubble.classList.add('is-updated');
     }
   }
+  const AWS_SAMPLE_TRANSLATIONS = {
+    ec2: 'Amazon EC2는 초기 하드웨어 투자 없이 클라우드에서 확장 가능한 컴퓨팅 용량을 제공해 애플리케이션을 더 빠르게 개발하고 배포할 수 있게 해 줍니다. 필요한 만큼 가상 서버를 시작하고 보안, 네트워크, 스토리지를 구성할 수 있습니다.',
+    s3: 'Amazon S3는 뛰어난 확장성과 데이터 가용성, 보안 및 성능을 제공하는 객체 스토리지 서비스입니다. 다양한 규모의 고객이 웹사이트, 모바일 앱, 백업 및 데이터 레이크용 데이터를 안전하게 저장하고 보호할 수 있습니다.',
+    iam: 'AWS IAM은 AWS 리소스에 대한 접근을 안전하게 제어할 수 있도록 돕는 서비스입니다. 사용자와 역할에 필요한 최소 권한만 부여해 리소스를 누가 어떻게 사용할지 세밀하게 관리할 수 있습니다.',
+    vpc: 'Amazon VPC를 사용하면 직접 정의한 논리적으로 격리된 가상 네트워크 안에서 AWS 리소스를 실행할 수 있습니다. IP 주소 범위, 서브넷, 라우팅 테이블과 네트워크 게이트웨이를 직접 구성할 수 있습니다.',
+    lambda: 'AWS Lambda는 서버를 직접 프로비저닝하거나 관리하지 않고 코드를 실행할 수 있는 서버리스 컴퓨팅 서비스입니다. 요청 수와 실행 시간에 따라 자동으로 확장되며 사용한 컴퓨팅 시간만큼만 비용을 지불합니다.',
+    cloudwatch: 'Amazon CloudWatch는 AWS 리소스와 클라우드에서 실행되는 애플리케이션을 실시간으로 모니터링하는 서비스입니다. 지표와 로그를 수집해 이상 징후를 감지하고 자동으로 경보를 보낼 수 있습니다.',
+  };
+  const INTERVIEW_SAMPLE_ANSWERS = {
+    general: [
+      'Hi, I am a backend developer focusing on Python and cloud services. I am looking for a role where I can build reliable APIs and improve service performance with a collaborative team.',
+      'In my recent project, our search API was slow under heavy traffic. I profiled the queries, added caching and indexing, and reduced average response time by 45 percent.',
+      'I am excited about this role because I want to work on scalable production systems and learn stronger observability and deployment practices from the team.',
+    ],
+    dco: [
+      'In a lab outage drill, a server rack lost network connectivity. I checked physical links and alarm logs first, isolated a faulty switch port, and followed the safety checklist before replacing the cable.',
+      'I verified service recovery by checking health endpoints and monitoring error rates for 15 minutes, then escalated the hardware replacement ticket to the vendor team.',
+      'I documented the root cause, timestamps, affected host IDs, and pending checks in the shift handoff log so the next engineer could follow up without guesswork.',
+    ],
+    behavioral: [
+      'On a team project with a tight deadline, our frontend and backend schemas conflicted. I organized a short sync, wrote a shared JSON contract, and helped test the integration together so we shipped on time.',
+      'I listened to each teammate’s constraints first and proposed a small compromise that reduced rework for everyone.',
+      'I learned to align API contracts early and add automated checks so misunderstandings are caught before the final week.',
+    ],
+  };
+
+  function sampleTranslationFor(article) {
+    if (!article) return '';
+    if (AWS_SAMPLE_TRANSLATIONS[article.id]) return AWS_SAMPLE_TRANSLATIONS[article.id];
+    const terms = (article.terms || []).slice(0, 3).map(t => `${t.meaning}(${t.term})`).join(', ');
+    return terms
+      ? `이 AWS 공식 글은 ${article.title}에 대해 소개하며, ${terms} 등의 핵심 개념과 활용 방식을 설명합니다.`
+      : `이 AWS 공식 글은 ${article.title}의 주요 업데이트와 클라우드 실무 활용 방법을 소개합니다.`;
+  }
+
+  function sampleInterviewAnswerFor(currentSession) {
+    const scenarioKey = currentSession?.scenario && INTERVIEW_SAMPLE_ANSWERS[currentSession.scenario]
+      ? currentSession.scenario
+      : 'general';
+    const bank = INTERVIEW_SAMPLE_ANSWERS[scenarioKey];
+    const turnIdx = currentSession?.turns?.length || 0;
+    return bank[turnIdx % bank.length];
+  }
+
   function setInterviewBusy(busy) {
     interviewBusy = busy;
     if ($('interviewStage')) $('interviewStage').dataset.busy = busy ? 'true' : 'false';
     if (!busy && session?.status === 'active' && $('interviewSpeakerBadge')) {
       $('interviewSpeakerBadge').textContent = `Q${session.turns.length + 1} / ${session.limit}`;
     }
-    for (const id of ['btnStartInterview', 'btnAnswerInterview', 'btnSwapInterview', 'btnFinishInterview', 'btnRetryInterview', 'interviewAnswer']) if ($(id)) $(id).disabled = busy;
+    for (const id of ['btnStartInterview', 'btnAnswerInterview', 'btnSampleInterviewAnswer', 'btnSwapInterview', 'btnFinishInterview', 'btnRetryInterview', 'interviewAnswer']) if ($(id)) $(id).disabled = busy;
   }
   function feedbackCard(parent, turn) {
     const feedback = node(parent, 'div', undefined, 'interview-feedback');
@@ -212,6 +256,14 @@
   }
   if ($('interviewStartForm')) $('interviewStartForm').addEventListener('submit', event => {event.preventDefault(); autoStartedInterview = true; startInterview();});
   $('btnRetryInterview').addEventListener('click', startInterview);
+  if ($('btnSampleInterviewAnswer')) $('btnSampleInterviewAnswer').addEventListener('click', () => {
+    if (!session || session.status !== 'active' || interviewBusy) return;
+    interviewAnswer.value = sampleInterviewAnswerFor(session);
+    answerRequest = null;
+    setInputError(interviewAnswer, interviewAnswerError);
+    interviewAnswer.focus();
+    $('interviewMessage').textContent = '예시 답변이 입력됐어요 · 표현이나 수치를 바꿔 제출하면 꼬리 질문이 달라집니다.';
+  });
   if ($('btnSwapInterview')) $('btnSwapInterview').addEventListener('click', () => {
     const keys = Object.keys(SCENARIO_LABELS);
     const idx = keys.indexOf(interviewScenario);
@@ -300,6 +352,7 @@
     }
     translationBusy = busy;
     $('btnCompareTranslation').disabled = $('awsTranslation').disabled = busy;
+    if ($('btnSampleAwsTranslation')) $('btnSampleAwsTranslation').disabled = busy;
     updateArticleButtons();
   }
   function selectArticle(article) {
@@ -352,6 +405,14 @@
   }
   renderInterviewSettings();
   renderAwsSettings();
+  if ($('btnSampleAwsTranslation')) $('btnSampleAwsTranslation').addEventListener('click', () => {
+    if (!selectedArticle || translationBusy) return;
+    awsTranslation.value = sampleTranslationFor(selectedArticle);
+    translationRequest = null;
+    setInputError(awsTranslation, awsTranslationError);
+    awsTranslation.focus();
+    $('awsMessage').textContent = '예시 번역이 입력됐어요 · 문장을 직접 수정해 제출하면 AI 대조 결과가 달라집니다.';
+  });
   awsTranslation.addEventListener('input', () => {
     translationRequest = null;
     setInputError(awsTranslation, awsTranslationError);
@@ -449,7 +510,12 @@
         $('awsReader').hidden = true;
       }
       articleButtons();
-      if (!selectedArticle) $('awsMessage').textContent = articles.length ? '목록에서 번역할 글을 선택해 주세요.' : '';
+      const visible = visibleArticles();
+      if (!selectedArticle && visible.length) {
+        selectArticle(visible[0]);
+      } else if (!selectedArticle) {
+        $('awsMessage').textContent = articles.length ? '목록에서 번역할 글을 선택해 주세요.' : '';
+      }
     } catch (error) {
       if (current()) $('awsMessage').textContent = error.message;
     } finally {
@@ -595,7 +661,7 @@
     if (dailyCatalog) return '오늘의 AWS 번역 목록을 열었어요. 번역할 글을 선택해 주세요.';
     const visible = visibleArticles();
     if (action.next_question && visible.length > 1) {
-      const curIdx = visible.findIndex(a => a.id === currentArticle?.id);
+      const curIdx = visible.findIndex(a => a.id === selectedArticle?.id);
       const nextArticle = visible[(curIdx + 1) % visible.length];
       selectArticle(nextArticle);
       return `다음 AWS 글(‘${nextArticle.title}’)로 바꿨어요.`;

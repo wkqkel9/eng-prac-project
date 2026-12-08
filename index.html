@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f9f8f5">
   <meta name="description" content="영작, AWS 공식 글 읽기와 번역, 영어 면접 상황 시뮬레이션을 한곳에서 연습하는 typing.">
   <title>typing — 영작 · AWS 읽기 · 면접</title>
-  <link rel="stylesheet" href="./app/css/site.css?v=20261208g">
+  <link rel="stylesheet" href="./app/css/site.css?v=20261208h">
 </head>
 <body>
   <div id="appProgressBar" class="app-progress-bar" aria-hidden="true"><span></span></div>
@@ -188,7 +188,7 @@
                   <button type="button" class="drill-pill-btn" id="btnRetryQuestion" hidden>문제 다시 받기</button>
                   <button type="submit" class="button" id="btnSubmitAnswer" hidden>답안 제출</button>
                 </div>
-                <p class="mode-save-note">AI 피드백 사용 시 입력한 문장이 AI 제공자에게 전송되며, AI 응답은 참고용입니다.</p>
+                <p class="mode-save-note">AI 피드백은 학습 참고용이며, 입력한 문장이 AI 제공자에게 전송됩니다. (공식 시험·채용 평가 아님)</p>
               </form>
             </section>
           </div>
@@ -214,7 +214,7 @@
             <div class="workspace-header-copy">
               <div class="eyebrow">Read AWS in English</div>
               <h1 id="awsReadingTitle">AWS 글 읽고 번역하기</h1>
-              <p>왼쪽 목록에서 글을 골라 영어 원문 소개문을 읽고 한국어로 옮겨 보세요.</p>
+              <p>목록에서 글을 골라 영어 원문 소개문을 읽고 한국어로 옮겨 보세요.</p>
             </div>
             <div class="workspace-header-actions">
               <button id="btnRefreshAwsCatalog" type="button" class="drill-pill-btn">목록 새로고침</button>
@@ -263,9 +263,12 @@
                     <textarea id="awsTranslation" rows="5" maxlength="4000" required aria-describedby="awsTranslationError" placeholder="원문의 뜻을 내 말로 옮겨 보세요. 참고 번역은 제출 후에 보여요. (Ctrl+Enter로 제출)"></textarea>
                     <p id="awsTranslationError" class="practice-field-error" role="status"></p>
                   </div>
-                  <button class="button" id="btnCompareTranslation" type="submit">번역 제출하고 비교하기</button>
+                  <div class="learning-actions">
+                    <button class="button" id="btnCompareTranslation" type="submit">번역 제출하고 비교하기</button>
+                    <button type="button" class="drill-pill-btn" id="btnSampleAwsTranslation">예시 번역 넣어보기</button>
+                  </div>
                 </form>
-                <p class="mode-save-note">AI 피드백 사용 시 원문과 입력한 번역이 AI 제공자에게 전송됩니다.</p>
+                <p class="mode-save-note">AI 피드백은 학습 참고용이며 원문과 입력한 번역이 AI 제공자에게 전송됩니다. AI 미연결 시 참고 번역·핵심 용어 대조 모드로 구분 표시합니다.</p>
                 <section id="awsTranslationResult" hidden aria-live="polite"></section>
               </div>
             </div>
@@ -322,6 +325,7 @@
                 </div>
                 <div class="learning-actions">
                   <button class="button" type="submit" id="btnAnswerInterview">답변하고 다음 질문</button>
+                  <button type="button" id="btnSampleInterviewAnswer" class="drill-pill-btn">예시 답변 넣어보기</button>
                   <button type="button" id="btnSwapInterview" class="drill-pill-btn">다른 질문으로 바꾸기</button>
                   <button type="button" id="btnFinishInterview">여기서 면접 마치기</button>
                 </div>
@@ -341,7 +345,7 @@
               <div id="interviewSummaryBody"></div>
               <button id="btnRetryInterview" class="drill-pill-btn" type="button">같은 상황으로 다시 연습</button>
             </section>
-            <p class="mode-save-note">AI 피드백 사용 시 입력한 답변과 면접 대화가 AI 제공자에게 전송됩니다.</p>
+            <p class="mode-save-note">AI 피드백은 학습 참고용이며 입력한 답변이 AI 제공자에게 전송됩니다. 실제 채용 면접·평가 서비스가 아니며, AI 미연결 시 기본 구성 점검 모드로 구분 표시합니다.</p>
             <section id="interviewHistoryWrap" class="interview-history-wrap" hidden aria-labelledby="interviewHistoryTitle">
               <h3 id="interviewHistoryTitle" class="interview-history-heading">이전 답변과 피드백</h3>
               <div id="interviewTranscript" aria-label="면접 질문과 내 답변"></div>
@@ -357,9 +361,9 @@
         <section class="mode-section intro-page" id="introMode" data-practice-mode="intro" aria-labelledby="introPageTitle">
           <header class="intro-hero">
             <div class="intro-hero-copy">
-              <div class="eyebrow">Guide · 실전 영어 워크스페이스</div>
-              <h1 id="introPageTitle">직접 쓰고, 읽고, 답하며<br><span>실전 영어가 쌓이는 흐름.</span></h1>
-              <p>탭을 옮겨 다니며 영작 교정, AWS 원문 번역, 영어 면접 시뮬레이션, AI 학습 도우미를 한 화면에서 어떻게 쓰는지 바로 확인해 보세요.</p>
+              <div class="eyebrow">REAL-WORLD ENGLISH WORKSPACE · PBL 01–09</div>
+              <h1 id="introPageTitle">직접 쓰고, 읽고, 답하는<br><span>실전 영어 typing</span></h1>
+              <p>업무 메일 · AWS 공식 문서 · 영어 면접을 준비하는 IT·개발 학습자를 위해, 눈으로만 읽던 영어를 60초 직접 출력과 AI 즉시 교정 루프로 바꿨습니다.</p>
             </div>
             <div class="intro-actions">
               <button id="introStartCorrection" class="button" type="button" aria-controls="introCorrection" aria-expanded="false">예시 문장 교정받기</button>
@@ -368,12 +372,34 @@
             </div>
           </header>
 
+          <!-- 발표 1장과 일치하는 Before → After 가치 제안 -->
+          <section class="intro-value-strip" aria-label="기존 영어 학습과 typing 비교">
+            <div class="value-card is-before">
+              <div class="value-card-head">
+                <span class="value-pill is-before">BEFORE</span>
+                <strong>눈으로만 읽는 입력 학습</strong>
+              </div>
+              <p>단어·문법 암기와 자료 검색에 지쳐, 막상 업무 메일이나 기술 면접에서 첫 문장을 쓰지 못합니다.</p>
+            </div>
+            <div class="value-arrow" aria-hidden="true">→</div>
+            <div class="value-card is-after">
+              <div class="value-card-head">
+                <span class="value-pill is-after">AFTER · TYPING</span>
+                <strong>한 화면 3대 실전 출력 루프</strong>
+              </div>
+              <p>로그인 없이 <strong>60초 영작 즉시 교정</strong> · <strong>매일 AWS 원문 번역</strong> · <strong>꼬리 질문 면접</strong>을 예시 버튼으로 30초 안에 바로 체험합니다.</p>
+            </div>
+          </section>
+
           <!-- 인터랙티브 탭 전환 사용법 프리뷰 -->
           <section class="intro-showcase" id="introShowcase" aria-labelledby="introShowcaseTitle">
             <div class="intro-showcase-head">
               <div>
-                <h2 id="introShowcaseTitle">실제 사용 흐름 미리보기</h2>
-                <p class="intro-showcase-sub">탭이 순서대로 넘어가며 각 화면의 사용 방식을 보여줘요. 원하는 탭을 눌러 직접 살펴볼 수도 있어요.</p>
+                <div class="showcase-title-row">
+                  <h2 id="introShowcaseTitle">실제 사용 흐름 미리보기</h2>
+                  <span class="sample-notice-pill">예시 화면 (샘플 데이터)</span>
+                </div>
+                <p class="intro-showcase-sub">아래 미리보기는 이해를 돕기 위한 예시 화면이에요. 각 탭의 ‘바로 해보기’ 버튼을 누르면 실제 AI·검색 기능으로 바로 이어집니다.</p>
               </div>
               <div class="intro-showcase-controls">
                 <span class="intro-step-counter" id="introStepCounter" aria-live="polite">1 / 4</span>
@@ -597,10 +623,10 @@
 
           <aside class="intro-arch-bridge" aria-label="아키텍처 및 구현 기술 안내">
             <div>
-              <strong>어떻게 만들어졌는지 궁금하신가요?</strong>
-              <p>요청 처리 아키텍처 흐름도와 폴리텍 PBL 01~08회차별 적용 기술을 한곳에서 확인할 수 있어요.</p>
+              <strong>어떻게 만들고 검증했는지 궁금하신가요?</strong>
+              <p>요청 처리 아키텍처, PBL 01~09회차 적용 기술, 실제 오류 해결(트러블슈팅) 근거를 한곳에서 확인할 수 있어요.</p>
             </div>
-            <a class="drill-pill-btn" href="#architecture" data-intro-mode="architecture">아키텍처 · 적용 기술 보기 →</a>
+            <a class="drill-pill-btn" href="#architecture" data-intro-mode="architecture">아키텍처 · 트러블슈팅 보기 →</a>
           </aside>
         </section>
 
@@ -608,7 +634,7 @@
         <section class="mode-section architecture-page" id="architectureMode" data-practice-mode="architecture" hidden aria-labelledby="architectureTitle">
           <header class="workspace-header">
             <div class="workspace-header-copy">
-              <div class="eyebrow">Architecture · PBL 01–08</div>
+              <div class="eyebrow">Architecture · PBL 01–09</div>
               <h1 id="architectureTitle">시스템 <span>아키텍처</span></h1>
               <p>브라우저는 입력·화면 전환·승인 선택을 맡고, Python 서버는 AI·검색 호출, 계정·임시 쿠키 확인, 저장소 조회·검증을 맡습니다.</p>
             </div>
@@ -838,6 +864,56 @@
                 <li><strong>Discord 검토·선택 반영</strong> → 매일 오전 7시(한국 시간)에 n8n이 새 번역 후보 7개를 수집하고, Discord 봇이 제목·영문 요약·원문 링크를 보냅니다. 일부나 전체를 다시 요청할 수 있으며, 응답하지 않으면 반영되지 않고 ‘반영할 글 선택’으로 직접 제출한 글만 ‘오늘의 번역 글’에 올라갑니다.</li>
               </ul>
             </section>
+            <section>
+              <a class="lesson-source" href="https://polytech.narnia-lab.com/session-09.html">09회 수업 자료 <span aria-hidden="true">↗</span></a>
+              <h3>QA 점검 · 첫 30초 개선 · 트러블슈팅</h3>
+              <ul>
+                <li><strong>첫 30초 체험 개선</strong> → 첫 화면(<code>#intro</code>)에서 Before→After 가치 제안과 30초 예시 교정을 바로 열고, 영작·AWS 번역·면접 3개 탭 모두 예시 입력 버튼으로 로그인 없이 즉시 체험할 수 있게 다듬었습니다.</li>
+                <li><strong>예외·빈 입력·경량 배포 방어</strong> → 영작·번역·면접·챗봇 모든 입력창과 서버 API에서 빈 입력 400 차단 및 체험 횟수 미차감을 검증하고, 배포 컨테이너에서도 ChatGPT CLI 폴백과 RAG 자동 폴백이 끊기지 않게 보강했습니다.</li>
+                <li><strong>모바일 375px·보안 점검</strong> → 모바일 로그인 모달 닫기 시 메뉴 상태 유지, 챗봇 즉시 말풍선·타이핑 표시, Git 추적 비밀값 0건과 AI·샘플 고지를 최종 점검했습니다.</li>
+              </ul>
+            </section>
+          </div>
+        </section>
+
+        <section class="troubleshooting-section" aria-labelledby="troubleshootingTitle">
+          <div class="intro-heading">
+            <h2 id="troubleshootingTitle">실제 오류 해결 근거 (Troubleshooting)</h2>
+            <p>개발과 배포 점검 중 실제로 발생한 문제와 원인, 수정 결과, 검증 근거를 기록했습니다.</p>
+          </div>
+          <div class="troubleshooting-grid">
+            <article class="ts-card">
+              <div class="ts-card-head">
+                <span class="ts-badge">배포 · AI 연결</span>
+                <strong>배포 환경 외부 API 키 미탑재 시 503 오류</strong>
+              </div>
+              <p><strong>원인:</strong> 공개 배포 컨테이너에 외부 API 키가 없을 때 영작 생성·채점·명령 해석이 바로 503으로 종료됨.</p>
+              <p><strong>해결 &amp; 검증:</strong> 외부 키 미설정 시 사전 인증된 <code>chatgpt-cli --json</code> 폴백 경로를 추가하고, <code>_handle_assess</code> 빈 입력 400 차단과 체험 횟수 미차감을 단위 테스트로 검증.</p>
+            </article>
+            <article class="ts-card">
+              <div class="ts-card-head">
+                <span class="ts-badge">RAG · 검색</span>
+                <strong>임베딩 패키지 미설치 환경 <code>/api/search</code> 500 오류</strong>
+              </div>
+              <p><strong>원인:</strong> <code>sentence_transformers</code> 패키지가 없는 컨테이너에서 문법 검색 호출 시 500 예외 발생.</p>
+              <p><strong>해결 &amp; 검증:</strong> 로컬 모델 스냅샷은 <code>transformers</code> Mean Pooling으로 직접 로드하고, 미설치 경량 환경에서는 BM25 + 문자 n-gram 유사도로 자동 폴백해 200 응답 유지.</p>
+            </article>
+            <article class="ts-card">
+              <div class="ts-card-head">
+                <span class="ts-badge">모바일 · UX</span>
+                <strong>모바일 메뉴 유실 및 챗봇 응답 대기 무반응 현상</strong>
+              </div>
+              <p><strong>원인:</strong> 모바일에서 로그인 창을 닫으면 메뉴 상태가 닫히고, 챗봇 전송 시 서버 응답 전까지 말풍선이 보이지 않았음.</p>
+              <p><strong>해결 &amp; 검증:</strong> 로그인 닫기 시 모바일 메뉴 상태 유지(<code>b484cb8</code>), 전송 직후 사용자 말풍선·타이핑 인디케이터 즉시 렌더 및 빈 입력 안내(<code>23d4f92</code>)를 Node 테스트로 검증.</p>
+            </article>
+            <article class="ts-card">
+              <div class="ts-card-head">
+                <span class="ts-badge">보안 · 자동화</span>
+                <strong>관리자 RLS 클레임 검증 &amp; 자동 점검 중복 카드 방지</strong>
+              </div>
+              <p><strong>원인:</strong> Supabase RLS 점검 시 <code>role=master</code> 클레임 조건과 자동 점검 재전송 중복 카드 가능성 확인.</p>
+              <p><strong>해결 &amp; 검증:</strong> RLS 테스트에서 master 클레임을 정확히 모델링(<code>fc493f9</code>)하고, 우편함 무인증 <code>401</code> 차단·동일 오류 재전송 시 중복 카드 <code>1→0</code> 차단을 테스트로 확인.</p>
+            </article>
           </div>
         </section>
         </section>
@@ -1043,12 +1119,12 @@
     <form class="chat-form" id="chatForm"><input id="chatInput" aria-label="학습 방법 질문" placeholder="궁금한 연습 방법을 입력하세요" autocomplete="off" maxlength="500"><button type="submit">전송</button></form>
   </section>
 
-  <script src="./app/js/chatbot.js?v=20261208h" defer></script>
-  <script src="./app/js/history.js?v=20261208h" defer></script>
+  <script src="./app/js/chatbot.js?v=20261208i" defer></script>
+  <script src="./app/js/history.js?v=20261208i" defer></script>
   <script src="./app/js/practice-trial.js?v=20261208b" defer></script>
   <script src="./app/js/writing.js?v=20261208e" defer></script>
   <script src="./app/js/learning.js?v=20261208e" defer></script>
   <script src="./app/js/admin.js?v=20261208d" defer></script>
-  <script src="./app/js/modes.js?v=20261208h" defer></script>
+  <script src="./app/js/modes.js?v=20261208j" defer></script>
 </body>
 </html>

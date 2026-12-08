@@ -63,7 +63,7 @@ def check_guide_navigation(page, width):
     expect(page.locator('#architectureMode')).to_be_visible(timeout=3000)
     expect(page.get_by_role('heading', name='수업에서 배운 기술을 어디에 썼나요?')).to_be_visible(timeout=3000)
     lessons = page.locator('#architectureMode .lesson-source')
-    expect(lessons).to_have_count(8)
+    expect(lessons).to_have_count(9)
     expect(lessons.first).to_be_visible()
     expect(lessons.last).to_be_visible()
     expect(page.locator('[data-mode-link="architecture"]')).to_have_attribute('aria-current', 'page')

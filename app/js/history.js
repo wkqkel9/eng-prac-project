@@ -123,9 +123,20 @@
     const loggedIn = isLoggedIn();
     const active = Boolean(loggedIn && view);
     document.body.classList.toggle('learning-view-active', active);
-    document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture, main > .mode-section').forEach((section) => {
-      section.hidden = active;
-    });
+    if (active) {
+      document.querySelectorAll('main > .practice-lead, main > .project-intro, main > .architecture, main > .mode-section').forEach((section) => {
+        section.hidden = true;
+      });
+    } else if (typeof window.renderPracticeMode === 'function') {
+      window.renderPracticeMode();
+    } else {
+      const hashMode = location.hash && !location.hash.startsWith('#learning-') ? location.hash.slice(1) : '';
+      const validModes = ['writing', 'aws-reading', 'interview', 'intro', 'architecture'];
+      const currentMode = validModes.includes(hashMode) ? hashMode : (window.activePracticeMode || 'intro');
+      document.querySelectorAll('[data-practice-mode]').forEach((section) => {
+        section.hidden = section.dataset.practiceMode !== currentMode;
+      });
+    }
     if (learningGroup) learningGroup.hidden = !loggedIn;
     if (adminGroup) adminGroup.hidden = !loggedIn || !window.masterAccess;
     for (const link of navLinks) {
