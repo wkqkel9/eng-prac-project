@@ -51,6 +51,17 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(2, len(results))
         self.assertIn("현재 시제", results[0][1])
 
+    def test_low_memory_container_defaults_to_lexical_without_loading_model(self):
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {}, clear=True), \
+             patch("search._container_memory_limit_bytes", return_value=512 * 1024 * 1024), \
+             patch("embed.get_model", side_effect=AssertionError("must not load embedding model on 512MB container")):
+            index = search.prepare_index(self.path)
+        self.assertEqual("lexical", index.backend)
+        results = search.search("반복하는 습관", index, top_k=2)
+        self.assertIn("현재 시제", results[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

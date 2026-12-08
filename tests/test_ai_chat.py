@@ -94,3 +94,12 @@ class AiChatTest(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertIn("입력해 주세요", response["error"])
         model.assert_not_called()
+
+    def test_chat_falls_back_to_llm_api_when_cli_binary_is_absent(self):
+        with patch("subprocess.run", side_effect=FileNotFoundError("/usr/local/bin/chatgpt-cli")), \
+             patch("server._call_chat_text", return_value="안녕하세요! 영어 학습을 도와드릴게요.") as fallback:
+            status, response = self.request({"message": "안녕", "history": [{"role": "bot", "text": "반가워요"}]})
+        self.assertEqual((200, {"reply": "안녕하세요! 영어 학습을 도와드릴게요."}), (status, response))
+        fallback.assert_called_once()
+        self.assertEqual("안녕", fallback.call_args.args[1])
+        self.assertEqual([{"role": "assistant", "text": "반가워요"}], fallback.call_args.args[2])

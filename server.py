@@ -284,6 +284,21 @@ def _call_chat_completion(payload, decode):
     return None
 
 
+def _call_chat_text(system_prompt: str, user_message: str, history=None):
+    messages = [{"role": "system", "content": system_prompt}]
+    for turn in history or []:
+        role = turn.get("role")
+        text = turn.get("text")
+        if role in ("user", "assistant") and isinstance(text, str) and text.strip():
+            messages.append({"role": role, "content": text.strip()})
+    messages.append({"role": "user", "content": user_message})
+    return _call_chat_completion({
+        "messages": messages,
+        "temperature": 0.4,
+        "max_completion_tokens": 512,
+    }, lambda message: str(message.get("content", "")).strip() or None)
+
+
 def _call_llm_json(system_prompt: str, user_prompt: str, prefer: str = "groq"):
     result = _call_chat_completion({
         "messages": [
@@ -1308,7 +1323,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
         except ValueError:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "질문 형식이 올바르지 않아요."})
             return
-        status, result = ai_chat.answer(body)
+        status, result = ai_chat.answer(body, fallback=_call_chat_text)
         self._send_json(status, result)
 
     def _handle_chat(self):

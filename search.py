@@ -49,9 +49,45 @@ def _terms(text):
     return terms
 
 
+MIN_EMBEDDING_MEMORY_BYTES = 1536 * 1024 * 1024
+
+
+def _container_memory_limit_bytes():
+    for path in (
+        Path("/sys/fs/cgroup/memory.max"),
+        Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    ):
+        try:
+            raw = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not raw or raw == "max":
+            continue
+        try:
+            value = int(raw)
+        except ValueError:
+            continue
+        # Ignore sentinel "unlimited" values (~2^63) reported by cgroup v1.
+        if 0 < value < (1 << 60):
+            return value
+    return None
+
+
+def _default_backend():
+    configured = os.getenv("SEARCH_BACKEND", "").strip()
+    if configured:
+        return configured
+    limit = _container_memory_limit_bytes()
+    if limit is not None and limit < MIN_EMBEDDING_MEMORY_BYTES:
+        return "lexical"
+    if os.getenv("RENDER", "").lower() == "true" and limit is None:
+        return "lexical"
+    return "embedding"
+
+
 def prepare_index(path=DATA_PATH, backend=None, encoder=None):
     notes = load_notes(path)
-    backend = backend or os.getenv("SEARCH_BACKEND", "embedding")
+    backend = backend or _default_backend()
     if backend not in ("embedding", "lexical"):
         raise ValueError("지원하지 않는 검색 방식입니다.")
     counts = tuple(Counter(_terms(note)) for note in notes)
