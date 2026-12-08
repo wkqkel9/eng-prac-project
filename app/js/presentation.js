@@ -1,19 +1,16 @@
 (() => {
   'use strict';
 
-  const DECKS = {
-    a: document.getElementById('deckA'),
-    b: document.getElementById('deckB'),
-  };
-
+  const deckContainer = document.getElementById('deckMain');
   const progressBar = document.getElementById('deckProgressBar');
   const stage = document.getElementById('deckStage');
   const prevBtn = document.getElementById('prevSlideBtn');
   const nextBtn = document.getElementById('nextSlideBtn');
   const slideDots = document.getElementById('slideDots');
   const slideStatusText = document.getElementById('slideStatusText');
+  const counterBadge = document.getElementById('slideCounterBadge');
+  const chapterButtons = Array.from(document.querySelectorAll('.chapter-pill[data-chapter-target]'));
 
-  const switchBtns = Array.from(document.querySelectorAll('[data-deck-target]'));
   const notesBtn = document.getElementById('notesToggleBtn');
   const notesBar = document.getElementById('speakerNotesBar');
   const notesText = document.getElementById('notesText');
@@ -31,8 +28,15 @@
   const timerDisplay = document.getElementById('timerDisplay');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
 
+  const CHAPTER_GROUPS = [
+    { id: 'intro', label: 'INTRO · 표지 및 목차' },
+    { id: 'part1', label: 'PART 01 · 배경과 문제 해결' },
+    { id: 'part2', label: 'PART 02 · 핵심 기능 3가지' },
+    { id: 'part3', label: 'PART 03 · 기술·운영 3가지' },
+    { id: 'outro', label: 'OUTRO · 요약, 라이브 시연 & Q&A' },
+  ];
+
   const TOTAL_SECONDS = 180;
-  let activeDeck = 'a';
   let currentIndex = 0;
   let notesOpen = false;
   let timerRunning = false;
@@ -41,18 +45,17 @@
   let touchStartX = null;
   let touchStartY = null;
 
-  function getSlides(deckKey = activeDeck) {
-    return Array.from(DECKS[deckKey].querySelectorAll('.slide'));
+  function pad2(num) {
+    return String(num).padStart(2, '0');
+  }
+
+  function getSlides() {
+    return Array.from(deckContainer.querySelectorAll('.slide'));
   }
 
   function parseInitialLocation() {
-    const params = new URLSearchParams(window.location.search);
-    const paramDeck = (params.get('deck') || '').toLowerCase();
-    if (paramDeck === 'a' || paramDeck === 'b') {
-      activeDeck = paramDeck;
-    }
     const hashNum = parseInt(window.location.hash.replace('#', ''), 10);
-    const slides = getSlides(activeDeck);
+    const slides = getSlides();
     if (!Number.isNaN(hashNum) && hashNum >= 1 && hashNum <= slides.length) {
       currentIndex = hashNum - 1;
     }
@@ -60,7 +63,7 @@
 
   function syncUrl() {
     const url = new URL(window.location.href);
-    url.searchParams.set('deck', activeDeck);
+    url.searchParams.delete('deck');
     url.hash = String(currentIndex + 1);
     window.history.replaceState(null, '', url.toString());
   }
@@ -74,45 +77,73 @@
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', idx === currentIndex ? 'true' : 'false');
       btn.setAttribute('aria-label', `${idx + 1}번 슬라이드: ${slide.dataset.title || ''}`);
-      btn.title = `${idx + 1}. ${slide.dataset.title || ''}`;
+      btn.title = `${pad2(idx + 1)}. ${slide.dataset.title || ''}`;
       btn.addEventListener('click', () => goToSlide(idx));
       slideDots.appendChild(btn);
     });
   }
 
+  function syncChapterNav(activeChapter) {
+    chapterButtons.forEach((btn) => {
+      const isActive = btn.dataset.chapterTarget === activeChapter;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-current', isActive ? 'step' : 'false');
+    });
+  }
+
   function renderOverview() {
     const slides = getSlides();
-    const label = activeDeck === 'a' ? 'A안 · 사용자 경험 중심' : 'B안 · 3단계 진화 스토리';
-    overviewTitle.textContent = `${label} (${slides.length}장 · 3분)`;
+    overviewTitle.textContent = `전체 슬라이드 목차 (${slides.length}장 · 3분)`;
     overviewGrid.innerHTML = '';
-    slides.forEach((slide, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'overview-item' + (idx === currentIndex ? ' is-current' : '');
-      const meta = document.createElement('div');
-      meta.className = 'overview-item-meta';
-      meta.innerHTML = `<span>0${idx + 1}</span><span>${slide.dataset.duration || ''}</span>`;
-      const title = document.createElement('strong');
-      title.textContent = slide.dataset.title || `슬라이드 ${idx + 1}`;
-      btn.appendChild(meta);
-      btn.appendChild(title);
-      btn.addEventListener('click', () => {
-        goToSlide(idx);
-        setOverviewOpen(false);
+
+    CHAPTER_GROUPS.forEach((group) => {
+      const groupSlides = slides
+        .map((slide, idx) => ({ slide, idx }))
+        .filter(({ slide }) => (slide.dataset.chapter || 'intro') === group.id);
+      if (!groupSlides.length) return;
+
+      const section = document.createElement('section');
+      section.className = 'overview-group';
+
+      const heading = document.createElement('h3');
+      heading.className = 'overview-group-title';
+      heading.textContent = group.label;
+      section.appendChild(heading);
+
+      const grid = document.createElement('div');
+      grid.className = 'overview-grid';
+
+      groupSlides.forEach(({ slide, idx }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'overview-item' + (idx === currentIndex ? ' is-current' : '');
+
+        const meta = document.createElement('div');
+        meta.className = 'overview-item-meta';
+        const numSpan = document.createElement('span');
+        numSpan.textContent = `${pad2(idx + 1)} · ${slide.dataset.section || ''}`;
+        const durSpan = document.createElement('span');
+        durSpan.textContent = slide.dataset.duration || '';
+        meta.appendChild(numSpan);
+        meta.appendChild(durSpan);
+
+        const title = document.createElement('strong');
+        title.textContent = slide.dataset.title || `슬라이드 ${idx + 1}`;
+        btn.appendChild(meta);
+        btn.appendChild(title);
+        btn.addEventListener('click', () => {
+          goToSlide(idx);
+          setOverviewOpen(false);
+        });
+        grid.appendChild(btn);
       });
-      overviewGrid.appendChild(btn);
+
+      section.appendChild(grid);
+      overviewGrid.appendChild(section);
     });
   }
 
   function render() {
-    document.body.dataset.activeDeck = activeDeck;
-    Object.entries(DECKS).forEach(([key, container]) => {
-      container.hidden = key !== activeDeck;
-    });
-    switchBtns.forEach((btn) => {
-      btn.setAttribute('aria-selected', btn.dataset.deckTarget === activeDeck ? 'true' : 'false');
-    });
-
     const slides = getSlides();
     if (currentIndex >= slides.length) currentIndex = slides.length - 1;
     if (currentIndex < 0) currentIndex = 0;
@@ -123,14 +154,20 @@
 
     const activeSlide = slides[currentIndex];
     const ratio = ((currentIndex + 1) / slides.length) * 100;
+    const countLabel = `${pad2(currentIndex + 1)} / ${pad2(slides.length)}`;
+
     progressBar.style.width = `${ratio}%`;
-    slideStatusText.textContent = `${currentIndex + 1} / ${slides.length}`;
+    slideStatusText.textContent = countLabel;
+    if (counterBadge) counterBadge.textContent = countLabel;
+
+    syncChapterNav(activeSlide.dataset.chapter || 'intro');
+
     prevBtn.disabled = currentIndex === 0;
     nextBtn.disabled = currentIndex === slides.length - 1;
 
     renderDots(slides);
 
-    notesDurationLabel.textContent = `권장 ${activeSlide.dataset.duration || '30초'}`;
+    notesDurationLabel.textContent = `권장 ${activeSlide.dataset.duration || '15초'}`;
     notesText.textContent = activeSlide.dataset.note || '';
     notesBar.hidden = !notesOpen;
     notesBtn.setAttribute('aria-pressed', notesOpen ? 'true' : 'false');
@@ -146,14 +183,6 @@
     const clamped = Math.max(0, Math.min(slides.length - 1, idx));
     if (clamped === currentIndex) return;
     currentIndex = clamped;
-    render();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function switchDeck(nextDeck) {
-    if (!DECKS[nextDeck] || nextDeck === activeDeck) return;
-    activeDeck = nextDeck;
-    currentIndex = 0;
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -220,8 +249,14 @@
     }
   }
 
-  switchBtns.forEach((btn) => {
-    btn.addEventListener('click', () => switchDeck(btn.dataset.deckTarget));
+  // Click jump delegation for chapter pills, agenda cards, overview cards, substep chips
+  document.addEventListener('click', (e) => {
+    const jumpTarget = e.target.closest('[data-goto-slide]');
+    if (!jumpTarget) return;
+    const targetIdx = parseInt(jumpTarget.dataset.gotoSlide, 10);
+    if (!Number.isNaN(targetIdx)) {
+      goToSlide(targetIdx);
+    }
   });
 
   prevBtn.addEventListener('click', () => goToSlide(currentIndex - 1));
@@ -261,10 +296,12 @@
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
       e.preventDefault();
       goToSlide(currentIndex - 1);
-    } else if (e.key === 'a' || e.key === 'A') {
-      switchDeck('a');
-    } else if (e.key === 'b' || e.key === 'B') {
-      switchDeck('b');
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      goToSlide(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      goToSlide(getSlides().length - 1);
     } else if (e.key === 'n' || e.key === 'N') {
       notesOpen = !notesOpen;
       render();
@@ -274,8 +311,14 @@
       setOverviewOpen(true);
     } else if (e.key === 'f' || e.key === 'F') {
       toggleFullscreen();
-    } else if (/^[1-6]$/.test(e.key)) {
+    } else if (/^[1-9]$/.test(e.key)) {
       goToSlide(Number(e.key) - 1);
+    } else if (e.key === '0') {
+      goToSlide(9);
+    } else if (e.key === '-') {
+      goToSlide(10);
+    } else if (e.key === '=') {
+      goToSlide(11);
     }
   });
 
