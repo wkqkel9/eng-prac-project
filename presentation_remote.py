@@ -65,17 +65,19 @@ class PresentationRemoteHub:
         self._recent_pollers: dict[str, float] = {}
         self._auth_failures: dict[str, deque] = {}
 
+    def key_required(self) -> bool:
+        return bool(os.getenv("PRESENTATION_REMOTE_KEY", "").strip())
+
     def verify_key(self, candidate) -> bool:
+        env_key = os.getenv("PRESENTATION_REMOTE_KEY", "").strip()
+        if not env_key:
+            return True
         if not isinstance(candidate, str):
             return False
         token = candidate.strip()
         if not token or len(token) > 256:
             return False
-        env_key = os.getenv("PRESENTATION_REMOTE_KEY", "").strip()
-        if env_key:
-            return hmac.compare_digest(token, env_key)
-        digest = sha256(token.encode("utf-8")).hexdigest()
-        return hmac.compare_digest(digest, self._default_key_hash)
+        return hmac.compare_digest(token, env_key)
 
     def allow_auth_attempt(self, ip: str, now_ts=None) -> tuple[bool, int]:
         now_val = time.monotonic() if now_ts is None else now_ts

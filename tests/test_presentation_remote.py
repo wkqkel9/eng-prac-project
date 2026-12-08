@@ -12,20 +12,21 @@ import server
 
 
 class PresentationRemoteHubTest(unittest.TestCase):
-    def test_verify_key_supports_hash_and_env_override(self):
-        test_key = "unit-test-secret-token"
-        hub = PresentationRemoteHub(default_key_hash=sha256(test_key.encode()).hexdigest())
+    def test_verify_key_allows_open_default_and_enforces_env_key(self):
+        hub = PresentationRemoteHub()
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("PRESENTATION_REMOTE_KEY", None)
-            self.assertTrue(hub.verify_key(test_key))
+            self.assertFalse(hub.key_required())
+            self.assertTrue(hub.verify_key(""))
+            self.assertTrue(hub.verify_key(None))
+
+        with patch.dict(os.environ, {"PRESENTATION_REMOTE_KEY": "env-override-key"}, clear=False):
+            self.assertTrue(hub.key_required())
+            self.assertTrue(hub.verify_key("env-override-key"))
             self.assertFalse(hub.verify_key("wrong-token"))
             self.assertFalse(hub.verify_key(""))
             self.assertFalse(hub.verify_key(None))
             self.assertFalse(hub.verify_key("a" * 300))
-
-        with patch.dict(os.environ, {"PRESENTATION_REMOTE_KEY": "env-override-key"}, clear=False):
-            self.assertTrue(hub.verify_key("env-override-key"))
-            self.assertFalse(hub.verify_key(test_key))
 
     def test_slide_navigation_and_validation(self):
         hub = PresentationRemoteHub(slide_count=12)
@@ -119,6 +120,13 @@ class PresentationRemoteHttpTest(unittest.TestCase):
             html = res.read().decode("utf-8")
             self.assertIn("remote.js", html)
 
+        # Default keyless mode allows direct /remote access without a key.
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PRESENTATION_REMOTE_KEY", None)
+            status, open_data = self._post_json("/api/presentation/remote/verify", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(open_data["ok"])
+
         with patch.dict(os.environ, {"PRESENTATION_REMOTE_KEY": "live-http-test-key"}, clear=False):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 self._post_json("/api/presentation/remote/verify", {}, headers={"X-Remote-Key": "wrong"})
@@ -161,6 +169,13 @@ class PresentationRemoteHttpTest(unittest.TestCase):
             self.assertEqual(sse_events[1]["last_action"], "goto")
 
     def test_long_poll_wakes_immediately_on_command(self):
+        # Default keyless mode allows direct /remote access without a key.
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PRESENTATION_REMOTE_KEY", None)
+            status, open_data = self._post_json("/api/presentation/remote/verify", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(open_data["ok"])
+
         with patch.dict(os.environ, {"PRESENTATION_REMOTE_KEY": "live-http-test-key"}, clear=False):
             lp_result = []
 

@@ -286,12 +286,11 @@
     if (typeof slide === 'number') body.slide = slide;
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (remoteKey) headers['X-Remote-Key'] = remoteKey;
       const res = await fetch('./api/presentation/remote/control', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Remote-Key': remoteKey,
-        },
+        headers,
         body: JSON.stringify(body),
       });
       if (res.status === 401) {
@@ -411,22 +410,17 @@
 
   async function init() {
     remoteKey = extractKeyFromUrl();
-    if (!remoteKey) {
-      showLock('전용 리모컨 링크가 필요합니다', '발급받은 조종 전용 링크를 열어야 발표 화면을 제어할 수 있어요.');
-      return;
-    }
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (remoteKey) headers['X-Remote-Key'] = remoteKey;
       const res = await fetch('./api/presentation/remote/verify', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Remote-Key': remoteKey,
-        },
+        headers,
         body: '{}',
       });
       if (!res.ok) {
-        showLock('조종 권한을 확인할 수 없습니다', '링크 주소가 잘리지 않았는지 확인한 뒤 다시 열어 주세요.');
+        showLock('전용 리모컨 링크가 필요합니다', '서버에 리모컨 키가 설정되어 있어 전용 링크로 접속해야 합니다.');
         return;
       }
       const data = await res.json();
