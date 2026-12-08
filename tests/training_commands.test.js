@@ -26,14 +26,16 @@ const window = {dispatchEvent() {}, addEventListener(k, f) {events[k] = f;}, api
   {korean: '나는 집에 왔다.', outcome: 'partial', corrected_sentence: 'I came home.'},
 ]})};
 }};
+window.practiceTrial = {get: () => ({used: 0, limit: 10})};
+window.practiceFetch = async (url, opts) => {
+  if (url === '/api/assess') return {ok: true, json: async () => ({
+    outcome: 'correct', corrected_sentence: 'Correct.', feedback_points: ['좋아요.'],
+  })};
+  requests.push(JSON.parse(opts.body));
+  return {ok: true, json: async () => ({korean: `새 문제 ${requests.length}`, reference_answer: 'New question.', cefr_level: 'B1'})};
+};
 const context = vm.createContext({window, document, localStorage, location: {hash: ''}, console, Date, Event: function() {},
-  clearInterval() {}, setInterval() {}, fetch: async (url, opts) => {
-    if (url === '/api/assess') return {ok: true, json: async () => ({
-      outcome: 'correct', corrected_sentence: 'Correct.', feedback_points: ['좋아요.'],
-    })};
-    requests.push(JSON.parse(opts.body));
-    return {ok: true, json: async () => ({korean: `새 문제 ${requests.length}`, reference_answer: 'New question.', cefr_level: 'B1'})};
-  }});
+  clearInterval() {}, setInterval() {}});
 vm.runInContext(fs.readFileSync('app/js/writing.js', 'utf8'), context);
 (async () => {
   await events.DOMContentLoaded();

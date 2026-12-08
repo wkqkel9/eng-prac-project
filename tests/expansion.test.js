@@ -7,15 +7,19 @@ function node(id) {if (!nodes.has(id)) nodes.set(id, element()); return nodes.ge
 let assessment = 'offline';
 const context = vm.createContext({
   document: {querySelector: node, createElement: element},
-  window: {addEventListener(k, fn) {events[k] = fn;}, dispatchEvent() {}},
+  window: {
+    addEventListener(k, fn) {events[k] = fn;},
+    dispatchEvent() {},
+    practiceTrial: {get: () => ({used: 0, limit: 10})},
+    async practiceFetch(url, options) {
+      requests.push({url, body: JSON.parse(options.body)});
+      if (url === '/api/generate_question') return {ok: true, json: async () => ({korean: '나는 집으로 갔다.', reference_answer: 'I went home.'})};
+      if (assessment === 'offline') throw new Error('채점 서버에 연결하지 못했습니다. 다시 제출해 주세요.');
+      return {ok: true, json: async () => ({outcome: 'correct', is_correct: true, corrected_sentence: 'I went home.', feedback_points: ['잘 표현했어요.']})};
+    },
+  },
   localStorage: {getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v)},
   location: {hash: ''}, console, Date, Event: function() {}, setInterval() {}, clearInterval() {},
-  fetch: async (url, options) => {
-    requests.push({url, body: JSON.parse(options.body)});
-    if (url === '/api/generate_question') return {ok: true, json: async () => ({korean: '나는 집으로 갔다.', reference_answer: 'I went home.'})};
-    if (assessment === 'offline') throw new Error('채점 서버에 연결하지 못했습니다. 다시 제출해 주세요.');
-    return {ok: true, json: async () => ({outcome: 'correct', is_correct: true, corrected_sentence: 'I went home.', feedback_points: ['잘 표현했어요.']})};
-  },
 });
 vm.runInContext(fs.readFileSync('app/js/writing.js', 'utf8'), context);
 const flush = async () => {await new Promise(resolve => setImmediate(resolve));};
