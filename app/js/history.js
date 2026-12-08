@@ -55,6 +55,7 @@
   sidebarOverlay?.addEventListener('click', () => setSidebarOpen(false));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (document.querySelector('dialog[open]')) return;
       if (document.body.classList.contains('sidebar-open')) {
         setSidebarOpen(false);
         return;
