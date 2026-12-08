@@ -40,7 +40,6 @@
   }
 
   function adminSubFromHash(hash = location.hash) {
-    if (hash === '#learning-admin-aws') return 'aws';
     if (hash === '#learning-admin-runs') return 'runs';
     return 'report';
   }
@@ -52,7 +51,7 @@
   }
 
   function syncAdminSubView(sub = adminSubFromHash()) {
-    activeAdminSub = ['report', 'aws', 'runs'].includes(sub) ? sub : 'report';
+    activeAdminSub = sub === 'runs' ? 'runs' : 'report';
     const inAdmin = isAdminHash();
     for (const panel of subPanels) {
       panel.hidden = panel.dataset.adminPanel !== activeAdminSub;
@@ -70,12 +69,11 @@
   function navigateAdminSub(sub, {fromReport = false} = {}) {
     if (!window.masterAccess) return;
     cameFromReport = fromReport;
-    const targetSub = ['report', 'aws', 'runs'].includes(sub) ? sub : 'report';
+    const targetSub = sub === 'runs' ? 'runs' : 'report';
     history.pushState(null, '', `#learning-admin-${targetSub}`);
     window.setLearningView?.('admin');
     syncAdminSubView(targetSub);
     window.closeAppSidebar?.();
-    if (targetSub === 'aws') loadAwsReviews();
     load();
   }
 
@@ -107,196 +105,6 @@
     if (!response.ok) throw new Error(data.error || '관리자 요청을 처리하지 못했습니다.');
     return data;
   }
-
-  const reviewForm = $('awsReviewForm');
-  const reviewDate = $('awsReviewDate');
-  const reviewArticles = $('awsReviewArticles');
-  const reviewStatus = $('awsReviewMessage');
-  const reviewRefresh = $('btnRefreshAwsReviews');
-  const reviewSubmit = $('btnSubmitAwsReview');
-  const reviewRecollect = $('btnRecollectAwsReview');
-  let reviewRequest = 0;
-  let reviewTimer, reviewBatch, currentReview, reviewDay, recollection, publishedRevision;
-  const reviewDrafts = new Map();
-
-  function reviewLink(parent, article, label) {
-    const a = node(parent, 'a', label);
-    a.href = article.url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-  }
-
-  function selectedArticles() {
-    return [...reviewArticles.querySelectorAll('input:checked')].map(input => Number(input.value));
-  }
-
-  function updateReviewCount() {
-    const count = selectedArticles().length;
-    $('awsReviewCount').textContent = count ? `${count}개 선택` : '선택 없음 · 그대로 제출하면 선정 0개';
-  }
-
-  function renderAwsReviews({pending, batch, latest, today, current, today_publication}) {
-    reviewBatch = batch;
-    currentReview = current;
-    reviewDay = today;
-    const revision = today_publication ? `${today_publication.execution}:${today_publication.selected.join(',')}` : null;
-    if (revision !== publishedRevision && revision) window.dispatchEvent(new Event('awsdailychange'));
-    publishedRevision = revision;
-    reviewRecollect.textContent = current ? '다시 가져오기' : '지금 가져오기';
-    reviewRecollect.disabled = !today || Boolean(recollection || current?.discord_review || (current?.selected != null && !current.completed_at));
-    reviewDate.replaceChildren();
-    for (const entry of pending) {
-      const option = node(reviewDate, 'option', `${entry.day} · ${entry.submitted ? '처리 중' : '검토 대기'}`);
-      option.value = entry.day;
-    }
-    $('awsReviewDateField').hidden = !pending.length;
-    if (batch) reviewDate.value = batch.day;
-    reviewForm.hidden = !batch || batch.discord_review || batch.completed_at !== null;
-    reviewArticles.querySelectorAll('.aws-review-row').forEach(row => row.remove());
-    const replacingBatch = Boolean(recollection && batch?.day === recollection.day);
-    reviewArticles.disabled = replacingBatch || Boolean(batch?.discord_review) || batch?.selected != null;
-    reviewSubmit.disabled = reviewForm.hidden || reviewArticles.disabled;
-    if (batch && !reviewForm.hidden) {
-      const checked = batch.selected || reviewDrafts.get(batch.execution) || [];
-      batch.articles.forEach((article, index) => {
-        const row = node(reviewArticles, 'div', '', 'aws-review-row');
-        const input = node(row, 'input', '');
-        input.type = 'checkbox';
-        input.id = `aws-review-article-${index}`;
-        input.value = index;
-        input.checked = checked.includes(index);
-        node(row, 'label', article.title).htmlFor = input.id;
-        if (article.summary) node(row, 'p', article.summary);
-        reviewLink(row, article, '원문 보기 ↗');
-      });
-      updateReviewCount();
-    }
-    const result = $('awsReviewLatest');
-    result.replaceChildren();
-    result.hidden = !latest;
-    if (latest) {
-      node(result, 'h3', `${latest.day} 검토 결과 · ${latest.selected.length}개 선정`);
-      if (latest.selected.length) {
-        const articles = node(result, 'ul', '');
-        for (const index of latest.selected) {
-          const article = latest.articles[index];
-          reviewLink(node(articles, 'li', ''), article, article.title);
-        }
-      } else {
-        node(result, 'p', '선정한 글이 없습니다.');
-      }
-    }
-    if (recollection) reviewStatus.textContent = 'AWS 글을 가져오는 중입니다…';
-    else if (batch?.discord_review && !batch.completed_at) reviewStatus.textContent = 'Discord 검토 채널에서 교체 요청이나 목록 반영을 기다리고 있습니다.';
-    else if (batch?.selected != null && !batch.completed_at) reviewStatus.textContent = '검토를 제출했습니다. n8n에서 결과를 확정하는 중입니다.';
-    else reviewStatus.textContent = pending.length ? `검토 대기 목록 ${pending.length}건` : '검토할 목록이 없습니다.';
-  }
-
-  async function loadAwsReviews(day = reviewDate?.value, quiet = false) {
-    if (!reviewForm || !window.masterAccess) return;
-    const token = localStorage.getItem('jwt');
-    const request = ++reviewRequest;
-    const isCurrent = () => request === reviewRequest && token === localStorage.getItem('jwt');
-    clearTimeout(reviewTimer);
-    if (!quiet) reviewStatus.textContent = 'AWS 글을 불러오는 중…';
-    reviewRefresh.disabled = reviewSubmit.disabled = reviewRecollect.disabled = true;
-    let waitForResult = quiet;
-    try {
-      let data = await adminApi('aws-reviews' + (day ? `?day=${encodeURIComponent(day)}` : ''));
-      if (!isCurrent()) return;
-      if (day && (!data.batch || data.batch.completed_at) && data.pending.length) {
-        data = await adminApi('aws-reviews');
-        if (!isCurrent()) return;
-      }
-      let collectionExpired = false;
-      if (recollection) {
-        if (data.today === recollection.day && data.current && data.current.execution !== recollection.revision) {
-          reviewDrafts.delete(recollection.revision);
-          recollection = null;
-          data.batch = data.current;
-        } else if (Date.now() >= recollection.deadline || data.today !== recollection.day) {
-          recollection = null;
-          collectionExpired = true;
-        }
-      }
-      renderAwsReviews(data);
-      if (collectionExpired) reviewStatus.textContent = '새 목록을 아직 확인하지 못했습니다. 새로고침하거나 다시 가져와 주세요.';
-      waitForResult = Boolean(recollection || data.batch?.discord_review && !data.batch.completed_at) || data.pending.some(batch => batch.submitted);
-    } catch (error) {
-      if (isCurrent()) {
-        reviewStatus.textContent = error.message;
-        reviewSubmit.disabled = reviewArticles.disabled || reviewDate.value !== day;
-        if (recollection && Date.now() >= recollection.deadline) {
-          recollection = null;
-          waitForResult = false;
-        }
-        reviewRecollect.disabled = !reviewDay || Boolean(recollection || currentReview?.discord_review);
-      }
-    } finally {
-      if (isCurrent()) {
-        reviewRefresh.disabled = false;
-        if (waitForResult && !document.hidden && isAdminHash() && activeAdminSub === 'aws') {
-          reviewTimer = setTimeout(() => loadAwsReviews(reviewDate.value, true), 3500);
-        }
-      }
-    }
-  }
-
-  reviewRefresh?.addEventListener('click', () => loadAwsReviews());
-  reviewRecollect?.addEventListener('click', async () => {
-    if (reviewRecollect.disabled) return;
-    const token = localStorage.getItem('jwt');
-    const revision = currentReview?.execution || null;
-    recollection = {day: reviewDay, revision, deadline: Date.now() + 65000};
-    ++reviewRequest;
-    clearTimeout(reviewTimer);
-    reviewRecollect.disabled = reviewRefresh.disabled = true;
-    if (reviewBatch?.day === reviewDay) reviewArticles.disabled = reviewSubmit.disabled = true;
-    reviewStatus.textContent = 'AWS 글을 가져오는 중입니다…';
-    try {
-      await adminApi('aws-reviews/recollect', {revision});
-      if (token === localStorage.getItem('jwt')) await loadAwsReviews('', true);
-    } catch (error) {
-      if (token !== localStorage.getItem('jwt')) return;
-      recollection = null;
-      reviewStatus.textContent = error.message;
-      reviewRecollect.disabled = reviewRefresh.disabled = false;
-      reviewArticles.disabled = reviewBatch?.selected != null;
-      reviewSubmit.disabled = !reviewBatch || reviewArticles.disabled;
-    }
-  });
-  reviewDate?.addEventListener('change', () => {
-    reviewForm.hidden = true;
-    loadAwsReviews(reviewDate.value);
-  });
-  reviewForm?.addEventListener('change', () => {
-    if (reviewBatch) reviewDrafts.set(reviewBatch.execution, selectedArticles());
-    updateReviewCount();
-  });
-  reviewForm?.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (reviewSubmit.disabled || !reviewBatch) return;
-    const token = localStorage.getItem('jwt');
-    const {day, execution: revision} = reviewBatch;
-    const selected = selectedArticles();
-    ++reviewRequest;
-    clearTimeout(reviewTimer);
-    reviewSubmit.disabled = reviewArticles.disabled = reviewDate.disabled = reviewRefresh.disabled = reviewRecollect.disabled = true;
-    reviewStatus.textContent = '검토 결과를 제출하는 중…';
-    try {
-      await adminApi('aws-reviews/submit', {day, selected, revision});
-      if (token !== localStorage.getItem('jwt')) return;
-      reviewDrafts.delete(revision);
-      await loadAwsReviews(day, true);
-    } catch (error) {
-      if (token !== localStorage.getItem('jwt')) return;
-      reviewStatus.textContent = error.message;
-      reviewSubmit.disabled = reviewArticles.disabled = reviewRefresh.disabled = false;
-      reviewRecollect.disabled = !reviewDay || Boolean(recollection);
-    } finally {
-      if (token === localStorage.getItem('jwt')) reviewDate.disabled = false;
-    }
-  });
 
   function createRunRow(run) {
     const tr = document.createElement('tr');
@@ -520,7 +328,6 @@
       link.hidden = false;
       if (adminGroup) adminGroup.hidden = false;
       syncAdminSubView();
-      if (isAdminHash() && activeAdminSub === 'aws') loadAwsReviews();
       renderReportArea(data);
       allRuns = Array.isArray(data.runs) ? data.runs : [];
       renderRunsTable();
@@ -571,29 +378,16 @@
     load();
   });
   window.addEventListener('hashchange', () => {
-    if (isAdminHash()) {
-      syncAdminSubView();
-      if (activeAdminSub === 'aws') loadAwsReviews();
-      load();
-    } else {
-      syncAdminSubView();
-    }
+    syncAdminSubView();
+    if (isAdminHash()) load();
   });
   window.addEventListener('popstate', () => {
-    if (isAdminHash()) {
-      syncAdminSubView();
-      if (activeAdminSub === 'aws') loadAwsReviews();
-      load();
-    } else {
-      syncAdminSubView();
-    }
+    syncAdminSubView();
+    if (isAdminHash()) load();
   });
   window.addEventListener('learningviewchange', () => {
     syncAdminSubView();
-    if (isAdminHash()) {
-      if (activeAdminSub === 'aws') loadAwsReviews();
-      load();
-    }
+    if (isAdminHash()) load();
   });
   window.addEventListener('authchange', () => {
     window.masterAccess = false;
@@ -605,15 +399,6 @@
     activeRunFilter = 'all';
     for (const item of runFilterButtons) {
       item.setAttribute('aria-pressed', String(item.dataset.adminRunFilter === 'all'));
-    }
-    ++reviewRequest;
-    clearTimeout(reviewTimer);
-    reviewDrafts.clear();
-    recollection = null; publishedRevision = null;
-    if (reviewForm) {
-      reviewDate.disabled = reviewRefresh.disabled = false;
-      renderAwsReviews({pending: [], batch: null, latest: null});
-      reviewStatus.textContent = '';
     }
     list.replaceChildren(); message.textContent = '';
     for (const id of ['adminSavedReport', 'adminReportPreview', 'adminReportRunStatus']) $(id)?.replaceChildren();

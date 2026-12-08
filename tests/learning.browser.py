@@ -102,7 +102,7 @@ with sync_playwright() as p:
         assert not errors, errors
         context.close()
 
-    # Account A: AWS reading + Admin 2-depth sub-pages (Report -> Runs evidence jump -> Approve, AWS review)
+    # Account A: AWS reading + Admin sub-pages (Report -> Runs evidence jump -> Approve)
     context = browser.new_context(viewport={'width': 1280, 'height': 950})
     context.add_init_script("localStorage.setItem('jwt','token-a'); localStorage.setItem('refresh_token','refresh-a');")
     page = context.new_page()
@@ -121,7 +121,8 @@ with sync_playwright() as p:
     # Admin 2-depth sidebar navigation
     open_sidebar_link(page, '[data-learning-link="admin"]', 1280)
     expect(page.locator('#adminPanelReport')).to_be_visible()
-    expect(page.locator('#adminPanelAws')).to_be_hidden()
+    expect(page.locator('[data-admin-sub="aws"]')).to_have_count(0)
+    expect(page.locator('#adminPanelAws')).to_have_count(0)
     expect(page.locator('#adminPanelRuns')).to_be_hidden()
     page.get_by_role('button', name='운영 보고서 만들기').click()
     preview = page.locator('#adminReportPreview')
@@ -142,10 +143,10 @@ with sync_playwright() as p:
     expect(page.locator('#adminSavedReport')).to_contain_text('전체 실행')
     expect(preview).to_be_hidden()
 
-    # Admin sub-page: AWS review
-    open_sidebar_link(page, '[data-admin-sub="aws"]', 1280)
-    expect(page.locator('#adminPanelAws')).to_be_visible()
-    expect(page.locator('#adminPanelReport')).to_be_hidden()
+    # Saved links to the former review page open the report.
+    page.goto(base + '/#learning-admin-aws')
+    expect(page).to_have_url(base + '/#learning-admin-report')
+    expect(page.locator('#adminPanelReport')).to_be_visible()
     expect(page.locator('#adminPanelRuns')).to_be_hidden()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'desktop overflow'
     assert not errors, errors

@@ -1,6 +1,7 @@
 import io
 import unittest
 import urllib.error
+from email.message import Message
 from unittest.mock import patch
 
 import server
@@ -51,6 +52,27 @@ class AuthErrorsTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual("access-test", data["token"])
         self.assertEqual("refresh-test", data["refresh_token"])
+
+    def test_refresh_shares_auth_rate_limit(self):
+        limiter = server.IpRateLimiter(auth_limit=1)
+        self.assertTrue(limiter.allow("192.0.2.15", "/api/login", now_ts=5)[0])
+        allowed, retry_after = limiter.allow("192.0.2.15", "/api/refresh", now_ts=6)
+        self.assertFalse(allowed)
+        self.assertGreater(retry_after, 0)
+
+    def test_client_address_uses_only_the_configured_ingress(self):
+        handler = object.__new__(server.AgentHandler)
+        handler.client_address = ("192.0.2.15", 40000)
+        handler.headers = Message()
+        handler.headers["X-Forwarded-For"] = "192.0.2.30"
+        handler.headers["CF-Connecting-IP"] = "2001:0db8::10"
+
+        with patch.object(server, "RENDER_PUBLIC_EDGE", False, create=True):
+            self.assertEqual(handler._client_ip(), "192.0.2.15")
+        with patch.object(server, "RENDER_PUBLIC_EDGE", True, create=True):
+            self.assertEqual(handler._client_ip(), "2001:db8::10")
+            handler.headers.replace_header("CF-Connecting-IP", "not-an-address")
+            self.assertEqual(handler._client_ip(), "192.0.2.15")
 
 
 if __name__ == "__main__":

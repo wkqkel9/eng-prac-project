@@ -3,7 +3,7 @@ let authToken = localStorage.getItem('jwt') || null;
 let authRefreshToken = localStorage.getItem('refresh_token') || null;
 
 const authBox     = document.getElementById('authBox');
-const authOverlay = document.getElementById('authOverlay');
+const authForm    = document.getElementById('authForm');
 const authTitle   = document.getElementById('authTitle');
 const authEyebrow = document.getElementById('authEyebrow');
 const authSubmit  = document.getElementById('authSubmit');
@@ -17,9 +17,8 @@ let authMode = 'login'; // 'login' | 'signup'
 
 function showAuth(show = true) {
   if (!authBox) return;
-  authBox.hidden = !show;
-  if (authOverlay) authOverlay.hidden = !show;
-  if (show) authUsernameEl?.focus();
+  if (show && !authBox.open) authBox.showModal();
+  if (!show && authBox.open) authBox.close();
 }
 
 function setAuthMode(mode) {
@@ -64,7 +63,12 @@ toggleAuth?.addEventListener('click', e => {
   setAuthMode(authMode === 'login' ? 'signup' : 'login');
 });
 authClose?.addEventListener('click', () => showAuth(false));
-authOverlay?.addEventListener('click', () => showAuth(false));
+authBox?.addEventListener('click', event => {
+  if (event.target !== authBox) return;
+  const bounds = authBox.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+      event.clientY < bounds.top || event.clientY >= bounds.bottom) showAuth(false);
+});
 
 class AuthRequestError extends Error {}
 
@@ -82,14 +86,20 @@ async function readAuthResponse(response) {
   return data;
 }
 
-authSubmit?.addEventListener('click', async () => {
+authForm?.addEventListener('submit', async event => {
+  event.preventDefault();
   if (authSubmit.disabled) return;
   const username = authUsernameEl?.value.trim();
-  const pwd   = document.getElementById('authPwd')?.value;
-  if (!username || !pwd) { if (authMsg) authMsg.textContent = '아이디와 비밀번호를 입력하세요.'; return; }
+  const passwordInput = document.getElementById('authPwd');
+  const pwd = passwordInput?.value;
+  if (!username || !pwd) {
+    if (authMsg) authMsg.textContent = '아이디와 비밀번호를 입력하세요.';
+    (username ? passwordInput : authUsernameEl)?.focus();
+    return;
+  }
 
   const isSignup = authMode === 'signup';
-    const url  = isSignup ? '/api/signup' : '/api/login';
+  const url = isSignup ? '/api/signup' : '/api/login';
   const body = { username, pwd };
 
   authSubmit.disabled = true;
@@ -155,6 +165,244 @@ async function apiFetch(url, opts = {}) {
 }
 window.apiFetch = apiFetch;
 
+async function requestAiReply(message, history = []) {
+  const response = await fetch('/chat', {
+    method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({message, history}),
+  });
+  const data = await response.json().catch(() => null);
+  const reply = typeof data?.reply === 'string' ? data.reply.trim() : '';
+  if (!response.ok || !reply) {
+    throw new Error(data?.error || 'AI 답변을 가져오지 못했어요. 다시 시도해 주세요.');
+  }
+  return reply;
+}
+
+// ── first correction and rewrite ───────────────────────────────────
+(() => {
+  const start = document.getElementById('introStartCorrection');
+  const correction = document.getElementById('introCorrection');
+  if (!start || !correction) return;
+
+  const title = document.getElementById('introCorrectionTitle');
+  const example = document.getElementById('introExampleSentence');
+  const status = document.getElementById('introAiStatus');
+  const replyPanel = document.getElementById('introAiReplyPanel');
+  const replyText = document.getElementById('introAiReply');
+  const retry = document.getElementById('introRetryAi');
+  const rewrite = document.getElementById('introRewrite');
+  const form = document.getElementById('introRewriteForm');
+  const answer = document.getElementById('introRewriteAnswer');
+  const comparison = document.getElementById('introAnswerComparison');
+  const submitted = document.getElementById('introSubmittedAnswer');
+  const comparisonStatus = document.getElementById('introComparisonStatus');
+
+  async function loadExplanation() {
+    retry.disabled = true;
+    status.removeAttribute('data-error');
+    status.textContent = 'ChatGPT CLI 학습 도우미가 해설을 준비하고 있어요…';
+    try {
+      replyText.textContent = await requestAiReply(
+        `${example.textContent}에서 meet을 meeting으로 바꾸는 이유를 한국어로 짧게 설명하고, 같은 표현으로 영어 예문을 하나 들어 줘.`,
+      );
+      replyPanel.hidden = false;
+      status.textContent = 'AI 해설이 준비됐어요.';
+      retry.hidden = true;
+    } catch {
+      status.setAttribute('data-error', '');
+      status.textContent = 'AI 학습 도우미에 연결할 수 없어요. 기본 해설을 보고 연습을 이어갈 수 있어요.';
+      retry.hidden = false;
+    } finally {
+      retry.disabled = false;
+    }
+  }
+
+  start.addEventListener('click', () => {
+    const firstOpen = correction.hidden;
+    correction.hidden = false;
+    start.setAttribute('aria-expanded', 'true');
+    const prefersReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    correction.scrollIntoView?.({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'nearest' });
+    title.focus();
+    if (firstOpen) loadExplanation();
+  });
+
+  retry.addEventListener('click', () => {
+    title.focus();
+    loadExplanation();
+  });
+
+  rewrite.addEventListener('click', () => {
+    form.hidden = false;
+    rewrite.setAttribute('aria-expanded', 'true');
+    answer.focus();
+  });
+
+  answer.addEventListener('input', () => {
+    answer.setCustomValidity('');
+    comparison.hidden = true;
+    comparisonStatus.textContent = '';
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = answer.value.trim();
+    if (!text) {
+      answer.setCustomValidity('영어 문장을 입력해 주세요.');
+      answer.reportValidity();
+      return;
+    }
+    submitted.textContent = text;
+    comparison.hidden = false;
+    comparisonStatus.textContent = '내 문장과 예시 답안을 비교할 수 있어요.';
+  });
+})();
+
+// ── interactive intro tab walkthrough ─────────────────────────────
+(() => {
+  const showcase = document.getElementById('introShowcase');
+  const introMode = document.getElementById('introMode');
+  if (!showcase || !introMode || typeof showcase.querySelectorAll !== 'function') return;
+
+  const tabs = Array.from(showcase.querySelectorAll('[role="tab"][data-scene]'));
+  const panels = Array.from(showcase.querySelectorAll('[role="tabpanel"][data-scene-panel]'));
+  const windowEl = showcase.querySelector('.intro-window');
+  const urlEl = document.getElementById('introWindowUrl');
+  const liveLabel = document.getElementById('introLiveLabel');
+  const counterEl = document.getElementById('introStepCounter');
+  const prevBtn = document.getElementById('introPrevScene');
+  const nextBtn = document.getElementById('introNextScene');
+  const toggleBtn = document.getElementById('introTogglePlay');
+  const openAssistantBtn = document.getElementById('introOpenAssistant');
+  if (!tabs.length || !panels.length) return;
+
+  const ROUTE_LABELS = {
+    writing: '/ #writing',
+    'aws-reading': '/ #aws-reading',
+    interview: '/ #interview',
+    assistant: '/ 학습 도우미',
+  };
+  const STEP_MS = 5200;
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  let currentIndex = 0;
+  let userPaused = reducedMotion;
+  let hoverPaused = false;
+  let focusPaused = false;
+  let timer = null;
+
+  function isIntroVisible() {
+    return !introMode.hidden && !document.hidden;
+  }
+
+  function isAutoPlaying() {
+    return !userPaused && !hoverPaused && !focusPaused && isIntroVisible();
+  }
+
+  function syncPlayState() {
+    const playing = isAutoPlaying();
+    if (windowEl) windowEl.dataset.playing = String(playing);
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(userPaused));
+      toggleBtn.textContent = userPaused ? '자동 재생' : '일시정지';
+    }
+    if (liveLabel) {
+      liveLabel.textContent = userPaused ? '일시정지됨' : (playing ? '자동 둘러보기' : '살펴보는 중');
+    }
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (playing) {
+      timer = window.setTimeout(() => {
+        showScene((currentIndex + 1) % tabs.length);
+      }, STEP_MS);
+    }
+  }
+
+  function showScene(index, { focusTab = false } = {}) {
+    currentIndex = (index + tabs.length) % tabs.length;
+    const activeScene = tabs[currentIndex].dataset.scene;
+
+    tabs.forEach((tab, idx) => {
+      const selected = idx === currentIndex;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      const bar = tab.querySelector('.intro-tab-progress i');
+      if (bar) {
+        bar.style.animation = 'none';
+        void bar.offsetWidth;
+        bar.style.animation = '';
+      }
+      if (selected && focusTab) tab.focus();
+    });
+
+    panels.forEach(panel => {
+      const visible = panel.dataset.scenePanel === activeScene;
+      panel.hidden = !visible;
+    });
+
+    if (counterEl) counterEl.textContent = `${currentIndex + 1} / ${tabs.length}`;
+    if (urlEl) {
+      urlEl.textContent = 'typing.app ';
+      const routeSpan = document.createElement('span');
+      routeSpan.textContent = ROUTE_LABELS[activeScene] || '/ #intro';
+      urlEl.append(routeSpan);
+    }
+    syncPlayState();
+  }
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener('click', () => showScene(idx));
+    tab.addEventListener('keydown', event => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        showScene(idx + 1, { focusTab: true });
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        showScene(idx - 1, { focusTab: true });
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        showScene(0, { focusTab: true });
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        showScene(tabs.length - 1, { focusTab: true });
+      }
+    });
+  });
+
+  prevBtn?.addEventListener('click', () => showScene(currentIndex - 1));
+  nextBtn?.addEventListener('click', () => showScene(currentIndex + 1));
+  toggleBtn?.addEventListener('click', () => {
+    userPaused = !userPaused;
+    if (!userPaused) showScene(currentIndex);
+    else syncPlayState();
+  });
+
+  openAssistantBtn?.addEventListener('click', () => {
+    window.openLearningAssistant?.();
+  });
+
+  windowEl?.addEventListener('mouseenter', () => { hoverPaused = true; syncPlayState(); });
+  windowEl?.addEventListener('mouseleave', () => { hoverPaused = false; syncPlayState(); });
+  windowEl?.addEventListener('focusin', () => { focusPaused = true; syncPlayState(); });
+  windowEl?.addEventListener('focusout', event => {
+    if (!windowEl.contains(event.relatedTarget)) {
+      focusPaused = false;
+      syncPlayState();
+    }
+  });
+
+  window.addEventListener('practicemodechange', syncPlayState);
+  window.addEventListener('hashchange', syncPlayState);
+  document.addEventListener('visibilitychange', syncPlayState);
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncPlayState).observe(introMode, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  showScene(0);
+})();
+
 // ── chatbot ───────────────────────────────────────────────────────
 (() => {
   'use strict';
@@ -166,6 +414,7 @@ window.apiFetch = apiFetch;
   const options = document.querySelector('#chatOptions');
   const form    = document.querySelector('#chatForm');
   const closeBtn = document.querySelector('#closeChat');
+  const status = document.getElementById('chatStatus');
 
   if (!fab || !panel || !input || !log || !options || !form || !closeBtn) return;
 
@@ -173,6 +422,8 @@ window.apiFetch = apiFetch;
   let userName = '사용자';
   let busy = false;
   let pendingSettings = null;
+  let aiHistory = [];
+  let chatOpener = fab;
 
   function appendMessage(text, isUser = false) {
     const node = document.createElement('div');
@@ -198,12 +449,51 @@ window.apiFetch = apiFetch;
     mode = 'menu';
     pendingSettings = null;
     input.placeholder = '예: 다른 문제로 바꿔 줘';
-    if (announce) appendMessage('--- typing Agent ---\n연습을 말로 바꿔 보세요. 오답 복습, 난이도, 주제를 조절할 수 있어요.');
+    if (announce) appendMessage('AI 학습 도우미는 ChatGPT CLI에 연결돼 있어요. 영어를 질문하거나, 연습 주제와 난이도를 말로 바꿔 보세요.');
     renderChoices([
+      { label: 'AI에게 영어 질문', action: openAiChat },
       { label: '1. 프로젝트 소개',    action: () => selectMenu('1', '1. 프로젝트 소개') },
       { label: '2. FAQ 대화',         action: () => selectMenu('2', '2. FAQ 대화') },
       { label: '3. 문법 뜻으로 찾기', action: () => selectMenu('3', '3. 문법 뜻으로 찾기') },
     ]);
+  }
+
+  function openAiChat() {
+    if (busy) { setOpen(true); return; }
+    if (mode !== 'ai') appendMessage('영어 표현이나 예문을 물어보세요. 질문과 최근 대화는 답변을 위해 ChatGPT CLI에 전달돼요.');
+    mode = 'ai';
+    input.placeholder = '표현이나 내 영어 문장을 입력하세요';
+    renderChoices([
+      { label: '예시 문장 교정 받기', action: () => sendAiChat('I look forward to meet you.를 고치고, 그 이유를 쉽게 설명해 줘.') },
+      { label: '‹ 메뉴로 돌아가기', action: () => showMenu() },
+    ]);
+    setOpen(true);
+  }
+
+  async function sendAiChat(message) {
+    if (busy) return;
+    const history = aiHistory;
+    appendMessage(message, true);
+    busy = true;
+    const controls = [input, ...form.querySelectorAll('button'), ...options.querySelectorAll('button')];
+    controls.forEach(control => { control.disabled = true; });
+    status.hidden = false;
+    status.textContent = 'AI 답변을 준비하고 있어요…';
+
+    try {
+      const reply = await requestAiReply(message, history);
+      appendMessage(reply);
+      aiHistory = [...history, {role: 'user', text: message}, {role: 'assistant', text: reply}].slice(-12);
+    } catch (error) {
+      const description = error instanceof TypeError ? '서버에 연결하지 못했어요. 다시 시도해 주세요.' : error.message;
+      appendMessage(description);
+      input.value = message;
+    } finally {
+      busy = false;
+      status.hidden = true;
+      controls.forEach(control => { control.disabled = false; });
+      if (!panel.hidden) input.focus();
+    }
   }
 
   async function selectMenu(choice, userLabel) {
@@ -243,7 +533,7 @@ window.apiFetch = apiFetch;
         showMenu(false);
       }
     } catch (err) {
-      appendMessage('로컬 서버(server.py)에 연결할 수 없습니다. python3 server.py가 실행 중인지 확인하세요.');
+      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       busy = false;
     }
@@ -272,7 +562,7 @@ window.apiFetch = apiFetch;
       if (data.ended) { appendMessage(data.answer); showMenu(true); }
       else             appendMessage(`typing: ${data.answer}`);
     } catch (err) {
-      appendMessage('로컬 서버(server.py)에 연결할 수 없습니다. python3 server.py가 실행 중인지 확인하세요.');
+      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally { busy = false; }
   }
 
@@ -295,16 +585,23 @@ window.apiFetch = apiFetch;
       const resultText = data.results.map(item => `${item.rank}위 (${item.score.toFixed(3)}) · ${item.text}`).join('\n');
       appendMessage(`[가까운 문법 자료 3개]\n${resultText}\n\n--- AI에게 보낼 질문 ---\n${data.prompt}`);
     } catch (err) {
-      appendMessage('로컬 서버(server.py)에 연결할 수 없습니다. python3 server.py가 실행 중인지 확인하세요.');
+      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally { busy = false; }
   }
 
-  function setOpen(open) {
+  function setOpen(open, opener) {
+    if (open && (panel.hidden || opener)) chatOpener = opener || fab;
     panel.hidden = !open;
     fab.setAttribute('aria-expanded', String(open));
-    (open ? input : fab).focus();
+    (open ? input : chatOpener).focus();
   }
   window.openLearningAssistant = message => { if (message) appendMessage(message); setOpen(true); };
+  for (const button of document.querySelectorAll('[data-open-settings-chat]')) {
+    button.addEventListener('click', () => {
+      if (!busy && !['menu', 'chat'].includes(mode)) showMenu(false);
+      setOpen(true, button);
+    });
+  }
 
   async function sendTraining(text) {
     if (busy) return;
@@ -343,7 +640,9 @@ window.apiFetch = apiFetch;
   fab.addEventListener('click', () => setOpen(panel.hidden));
   closeBtn.addEventListener('click', () => setOpen(false));
   window.addEventListener('authchange', () => { pendingSettings = null; });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !authBox?.open && !panel.hidden) setOpen(false);
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -351,6 +650,7 @@ window.apiFetch = apiFetch;
     const value = input.value.trim();
     input.value = '';
     if (!value) return;
+    if (mode === 'ai') return sendAiChat(value);
     const reviewDecision = pendingSettings ? /^시작[.!]?$/ : /^(시작|취소)[.!]?$/;
     if (window.hasPendingReview?.() && reviewDecision.test(value)) {
       busy = true;

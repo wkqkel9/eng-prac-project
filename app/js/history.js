@@ -5,6 +5,9 @@
   const historyMessage = document.querySelector('#historyMessage');
   const filterButtons = [...document.querySelectorAll('[data-history-filter]')];
   const resetHistoryButton = document.querySelector('#btnResetHistory');
+  const resetConfirmBox = document.querySelector('#historyResetConfirm');
+  const confirmResetHistoryButton = document.querySelector('#btnConfirmResetHistory');
+  const cancelResetHistoryButton = document.querySelector('#btnCancelResetHistory');
   const learningGroup = document.querySelector('#sidebarLearningGroup');
   const adminGroup = document.querySelector('#sidebarAdminGroup');
   const sidebarToggle = document.querySelector('#sidebarToggle');
@@ -24,12 +27,12 @@
     writing: '영작',
     'aws-reading': 'AWS 글 읽고 번역하기',
     interview: '면접 상황 시뮬레이션',
-    intro: '소개',
+    intro: '소개 · 사용법',
+    architecture: '아키텍처',
     history: '학습 기록',
     analysis: '학습 분석',
     notebook: '오답노트',
     'admin-report': '관리자 · 운영 보고서',
-    'admin-aws': '관리자 · AWS 글 검토',
     'admin-runs': '관리자 · 실행 로그',
   };
 
@@ -51,8 +54,38 @@
   sidebarClose?.addEventListener('click', () => setSidebarOpen(false));
   sidebarOverlay?.addEventListener('click', () => setSidebarOpen(false));
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
-      setSidebarOpen(false);
+    if (event.key === 'Escape') {
+      if (document.body.classList.contains('sidebar-open')) {
+        setSidebarOpen(false);
+        return;
+      }
+      const openDialog = Array.from(document.querySelectorAll('[role="dialog"]:not([hidden])')).pop();
+      if (openDialog) {
+        const closeBtn = openDialog.querySelector('.auth-close, [data-close-modal], button[aria-label="닫기"]');
+        if (closeBtn) closeBtn.click();
+      }
+    }
+    if (event.key === 'Tab') {
+      const openDialog = Array.from(document.querySelectorAll('[role="dialog"]:not([hidden])')).pop();
+      if (openDialog) {
+        const focusables = Array.from(openDialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+          .filter(el => el.offsetParent !== null);
+        if (focusables.length) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    }
+    if (event.key === 'Enter' && (event.target?.id === 'authUsername' || event.target?.id === 'authPwd')) {
+      event.preventDefault();
+      document.getElementById('authSubmit')?.click();
     }
   });
 
@@ -65,7 +98,7 @@
     if (rest === 'admin') return { view: 'admin', adminSub: 'report', invalid: false };
     if (rest.startsWith('admin-')) {
       const sub = rest.slice('admin-'.length);
-      if (['report', 'aws', 'runs'].includes(sub)) {
+      if (['report', 'runs'].includes(sub)) {
         return { view: 'admin', adminSub: sub, invalid: false };
       }
     }
@@ -108,6 +141,9 @@
   window.setLearningView = setLearningView;
 
   function viewFromLocation() {
+    if (location.hash === '#learning-admin-aws') {
+      history.replaceState(null, '', '#learning-admin-report');
+    }
     const { view, invalid } = parseLearningRoute();
     if (invalid) {
       history.replaceState(null, '', '#writing');
@@ -146,12 +182,27 @@
     }
   }
 
-  async function resetHistory() {
+  function setResetConfirmOpen(open) {
+    if (!resetConfirmBox || !resetHistoryButton) return;
+    resetConfirmBox.hidden = !open;
+    resetHistoryButton.hidden = open;
+    if (open) {
+      historyMessage.textContent = '학습 기록·분석·복습 진도와 현재 난이도가 모두 초기화됩니다. 되돌릴 수 없어요.';
+      cancelResetHistoryButton?.focus();
+    }
+  }
+
+  function requestResetHistory() {
     if (!isLoggedIn() || !records.length) return;
-    const confirmed = window.confirm('학습 기록, 학습 분석, 복습 진도와 현재 난이도를 모두 초기화할까요? 이 작업은 되돌릴 수 없습니다.');
-    if (!confirmed) return;
+    setResetConfirmOpen(true);
+  }
+
+  async function executeResetHistory() {
+    if (!isLoggedIn() || !records.length) return;
 
     resetHistoryButton.disabled = true;
+    if (confirmResetHistoryButton) confirmResetHistoryButton.disabled = true;
+    if (cancelResetHistoryButton) cancelResetHistoryButton.disabled = true;
     historyMessage.textContent = '학습 기록을 초기화하는 중...';
     try {
       const response = await window.apiFetch('/api/drill_history', { method: 'DELETE' });
@@ -168,13 +219,17 @@
       for (const filter of filterButtons) {
         filter.setAttribute('aria-pressed', String(filter.dataset.historyFilter === 'all'));
       }
+      setResetConfirmOpen(false);
       renderHistory();
       historyMessage.textContent = '학습 기록을 초기화했습니다. 새로운 영작부터 다시 기록됩니다.';
       window.dispatchEvent(new Event('learninghistoryreset'));
     } catch (error) {
+      setResetConfirmOpen(false);
       historyMessage.textContent = error.message || '학습 기록을 초기화하지 못했습니다.';
     } finally {
       resetHistoryButton.disabled = !records.length;
+      if (confirmResetHistoryButton) confirmResetHistoryButton.disabled = false;
+      if (cancelResetHistoryButton) cancelResetHistoryButton.disabled = false;
     }
   }
 
@@ -239,6 +294,7 @@
       return true;
     });
     historyList.replaceChildren();
+    setResetConfirmOpen(false);
     if (resetHistoryButton) resetHistoryButton.disabled = !records.length;
     if (!records.length) {
       historyMessage.textContent = '아직 저장된 학습 기록이 없어요. 영작을 연습하면 여기에 쌓입니다.';
@@ -278,7 +334,20 @@
       renderHistory();
     });
   }
-  resetHistoryButton?.addEventListener('click', resetHistory);
+  resetHistoryButton?.addEventListener('click', requestResetHistory);
+  confirmResetHistoryButton?.addEventListener('click', executeResetHistory);
+  cancelResetHistoryButton?.addEventListener('click', () => {
+    setResetConfirmOpen(false);
+    renderHistory();
+    resetHistoryButton?.focus();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && resetConfirmBox && !resetConfirmBox.hidden) {
+      setResetConfirmOpen(false);
+      renderHistory();
+      resetHistoryButton?.focus();
+    }
+  });
 
   for (const link of navLinks) {
     link.addEventListener('click', (event) => {

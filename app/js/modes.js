@@ -1,15 +1,30 @@
 (() => {
   const $ = id => document.getElementById(id);
   if (!$('interviewMode')) return;
-  const modes = ['writing', 'aws-reading', 'interview', 'intro'];
+  const modes = ['writing', 'aws-reading', 'interview', 'intro', 'architecture'];
   const SCENARIO_LABELS = {general: '일반 영어 면접', dco: 'AWS · 데이터센터 운영 면접', behavioral: '경험 · 협업 면접'};
   let epoch = 0, session = null, interviewBusy = false, translationBusy = false;
   let interviewScenario = 'general', interviewLength = 3, autoStartedInterview = false, awsCategory = 'all';
   let lastBubbleQuestion = '';
   let articles = [], archiveArticles = [], selectedArticle = null, answerRequest = null, startRequest = null, translationRequest = null;
   let dailyCatalog = null, completedArticles = new Set(), catalogRequest = 0, refreshAfterSubmit = false;
+  const interviewAnswer = $('interviewAnswer');
+  const interviewAnswerError = $('interviewAnswerError');
+  const awsTranslation = $('awsTranslation');
+  const awsTranslationError = $('awsTranslationError');
+
+  function setInputError(input, status, message = '') {
+    status.textContent = message;
+    if (message) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    } else {
+      input.removeAttribute('aria-invalid');
+    }
+  }
+
   function renderInterviewSettings() {
-    if ($('interviewSettings')) $('interviewSettings').textContent = `${SCENARIO_LABELS[interviewScenario] || interviewScenario} · ${interviewLength}개 질문 — 챗봇에서 바꿀 수 있어요.`;
+    if ($('interviewSettings')) $('interviewSettings').textContent = `${SCENARIO_LABELS[interviewScenario] || interviewScenario} · ${interviewLength}개 질문`;
   }
   function visibleArticles() {
     return articles.filter(item => dailyCatalog || awsCategory === 'all' || item.category === awsCategory);
@@ -37,7 +52,8 @@
   }
   function routeMode() {
     const hash = location.hash.slice(1);
-    if (modes.includes(hash)) window.activePracticeMode = hash;
+    if (!hash) window.activePracticeMode = 'writing';
+    else if (modes.includes(hash)) window.activePracticeMode = hash;
     return window.activePracticeMode || 'writing';
   }
   function maybeAutoStartInterview() {
@@ -64,7 +80,14 @@
     window.dispatchEvent(new CustomEvent('practicemodechange', {detail: mode}));
   };
   window.activePracticeMode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'writing';
-  for (const link of document.querySelectorAll('[data-mode-link]')) link.addEventListener('click', event => {event.preventDefault(); window.setPracticeMode(link.dataset.modeLink); window.scrollTo({top: 0, behavior: 'auto'});});
+  for (const link of document.querySelectorAll('[data-mode-link], [data-intro-mode]')) {
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      window.setPracticeMode(link.dataset.modeLink || link.dataset.introMode);
+      window.scrollTo({top: 0, behavior: 'instant'});
+    });
+  }
   window.addEventListener('hashchange', () => {
     window.renderPracticeMode();
     window.dispatchEvent(new CustomEvent('practicemodechange', {detail: routeMode()}));
@@ -101,7 +124,7 @@
     if (!busy && session?.status === 'active' && $('interviewSpeakerBadge')) {
       $('interviewSpeakerBadge').textContent = `Q${session.turns.length + 1} / ${session.limit}`;
     }
-    for (const id of ['btnStartInterview', 'btnAnswerInterview', 'btnFinishInterview', 'btnRetryInterview', 'interviewAnswer']) if ($(id)) $(id).disabled = busy;
+    for (const id of ['btnStartInterview', 'btnAnswerInterview', 'btnSwapInterview', 'btnFinishInterview', 'btnRetryInterview', 'interviewAnswer']) if ($(id)) $(id).disabled = busy;
   }
   function feedbackCard(parent, turn) {
     const feedback = node(parent, 'div', undefined, 'interview-feedback');
@@ -121,6 +144,7 @@
     }
   }
   function renderInterview() {
+    setInputError(interviewAnswer, interviewAnswerError);
     $('interviewTranscript').replaceChildren();
     $('interviewSummaryBody').replaceChildren();
     if (!session) {
@@ -188,12 +212,35 @@
   }
   if ($('interviewStartForm')) $('interviewStartForm').addEventListener('submit', event => {event.preventDefault(); autoStartedInterview = true; startInterview();});
   $('btnRetryInterview').addEventListener('click', startInterview);
-  $('interviewAnswer').addEventListener('input', () => {answerRequest = null;});
+  if ($('btnSwapInterview')) $('btnSwapInterview').addEventListener('click', () => {
+    const keys = Object.keys(SCENARIO_LABELS);
+    const idx = keys.indexOf(interviewScenario);
+    interviewScenario = keys[(idx + 1) % keys.length];
+    startRequest = null;
+    renderInterviewSettings();
+    autoStartedInterview = true;
+    startInterview();
+  });
+  interviewAnswer.addEventListener('input', () => {
+    answerRequest = null;
+    setInputError(interviewAnswer, interviewAnswerError);
+  });
+  for (const input of [interviewAnswer, awsTranslation]) {
+    input.addEventListener('keydown', event => {
+      if (!event.isComposing && !event.repeat && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        input.form.requestSubmit();
+      }
+    });
+  }
   $('interviewAnswerForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (!session || interviewBusy) return;
-    const answer = $('interviewAnswer').value.trim();
-    if (!answer) return;
+    const answer = interviewAnswer.value.trim();
+    if (!answer) {
+      setInputError(interviewAnswer, interviewAnswerError, '영어 답변을 먼저 입력해 주세요.');
+      return;
+    }
     const generation = epoch;
     answerRequest ||= crypto.randomUUID();
     setInterviewBusy(true);
@@ -277,7 +324,8 @@
     $('awsTerms').replaceChildren();
     for (const term of article.terms) {node($('awsTerms'), 'dt', term.term); node($('awsTerms'), 'dd', term.meaning);}
     $('awsReadingFocus').textContent = article.focus;
-    $('awsTranslation').value = drafts.get(article.id) || '';
+    awsTranslation.value = drafts.get(article.id) || '';
+    setInputError(awsTranslation, awsTranslationError);
     $('awsTranslationResult').replaceChildren(); $('awsTranslationResult').hidden = true;
     $('awsMessage').textContent = article.daily
       ? '영어 소개문을 번역해 제출하면 목록에 완료 표시가 붙습니다.'
@@ -304,12 +352,18 @@
   }
   renderInterviewSettings();
   renderAwsSettings();
-  $('awsTranslation').addEventListener('input', () => {translationRequest = null;});
+  awsTranslation.addEventListener('input', () => {
+    translationRequest = null;
+    setInputError(awsTranslation, awsTranslationError);
+  });
   $('awsTranslationForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (!selectedArticle || translationBusy) return;
-    const translation = $('awsTranslation').value.trim();
-    if (!translation) return;
+    const translation = awsTranslation.value.trim();
+    if (!translation) {
+      setInputError(awsTranslation, awsTranslationError, '한국어 번역을 먼저 입력해 주세요.');
+      return;
+    }
     const generation = epoch;
     translationRequest ||= crypto.randomUUID();
     setTranslationBusy(true);
@@ -352,6 +406,7 @@
             const data = await api(`interview?id=${encodeURIComponent(record.id)}`);
             if (generation !== epoch) return;
             session = data.session; answerRequest = null; $('interviewAnswer').value = ''; renderInterview();
+            if (session.status === 'active') $('interviewAnswer').focus();
           } catch (error) { if (generation === epoch) $('interviewMessage').textContent = error.message; }
           finally { if (generation === epoch) setInterviewBusy(false); }
         });
@@ -408,9 +463,6 @@
     await Promise.all([loadCatalog(), loadHistory()]);
   }
   $('btnRefreshAwsCatalog').addEventListener('click', loadCatalog);
-  window.addEventListener('awsdailychange', () => {
-    if (location.hash === '#aws-reading') loadCatalog();
-  });
   let previouslyReading = location.hash === '#aws-reading';
   window.addEventListener('practicemodechange', () => {
     const reading = location.hash === '#aws-reading';
@@ -466,6 +518,7 @@
       if (!$(`translation-record-${translationId}`)) await loadHistory();
       const details = $(`translation-record-${translationId}`);
       if (details) {
+        $('awsHistoryPanel').open = true;
         const article = articles.find(item => item.id === details.dataset.articleId);
         if (article) selectArticle(article);
         details.open = true;
@@ -509,9 +562,16 @@
     return false;
   };
   window.applyInterviewCommand = async action => {
+    let swapped = false;
     if (action.interview_scenario && SCENARIO_LABELS[action.interview_scenario]) {
       interviewScenario = action.interview_scenario;
       startRequest = null;
+    } else if (action.next_question) {
+      const keys = Object.keys(SCENARIO_LABELS);
+      const idx = keys.indexOf(interviewScenario);
+      interviewScenario = keys[(idx + 1) % keys.length];
+      startRequest = null;
+      swapped = true;
     }
     if (action.interview_length && [3, 5].includes(Number(action.interview_length))) {
       interviewLength = Number(action.interview_length);
@@ -521,6 +581,7 @@
     autoStartedInterview = true;
     window.setPracticeMode('interview');
     await startInterview();
+    if (swapped) return `다른 면접 상황(‘${SCENARIO_LABELS[interviewScenario]}’)의 새 질문으로 바꿨어요.`;
     return `면접 설정을 ‘${SCENARIO_LABELS[interviewScenario]} · ${interviewLength}개 질문’으로 바꾸고 새 면접을 시작했어요.`;
   };
   window.applyReadingCommand = async action => {
@@ -533,6 +594,12 @@
     articleButtons();
     if (dailyCatalog) return '오늘의 AWS 번역 목록을 열었어요. 번역할 글을 선택해 주세요.';
     const visible = visibleArticles();
+    if (action.next_question && visible.length > 1) {
+      const curIdx = visible.findIndex(a => a.id === currentArticle?.id);
+      const nextArticle = visible[(curIdx + 1) % visible.length];
+      selectArticle(nextArticle);
+      return `다음 AWS 글(‘${nextArticle.title}’)로 바꿨어요.`;
+    }
     if (visible.length) selectArticle(visible[0]);
     const label = awsCategory === 'all' ? '전체 분야' : awsCategory;
     return `AWS 읽기 분야를 ‘${label}’으로 바꿨어요.`;

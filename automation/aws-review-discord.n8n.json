@@ -94,7 +94,7 @@
       "parameters": {
         "authentication": "webhook",
         "operation": "sendLegacy",
-        "content": "={{ \"**AWS 글 검토 요청**\\n\" + $json.job.day + \" · 후보 \" + $json.job.count + \"개\\n[관리자 검토 열기](http://127.0.0.1:8000/#learning-admin-aws)\\n관리자 화면에서 글을 선택하고 **검토 제출**을 눌러 주세요.\" }}",
+        "content": "={{ \"**AWS 검토 대기 목록**\\n\" + $json.job.day + \" · 후보 \" + $json.job.count + \"개\\nDiscord에서 검토하려면 봇 설정을 확인하고 새로 수집한 후보 메시지에서 **반영할 글 선택**을 눌러 주세요.\" }}",
         "options": {
           "wait": true,
           "flags": [

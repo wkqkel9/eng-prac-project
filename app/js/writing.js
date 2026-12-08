@@ -14,7 +14,8 @@
   let remainingSeconds = timerLimit;
   let timerRunning = false;
   let isWaitingNext = false;
-  let startTime = 0;
+  let startTime = null;
+  let submittedTime = null;
 
   let learnedExpressions = [];
   let controlsReady = false;
@@ -79,7 +80,9 @@
       if (!response.ok) return data.error || '맞춤 복습을 준비하지 못했어요.';
     } catch {
       return '맞춤 복습 서버에 연결하지 못했어요. 잠시 후 다시 요청해 주세요.';
-    } finally { practiceBusy = false; }
+    } finally {
+      practiceBusy = false;
+    }
 
     if (!decision) {
       pendingReview = data.plan;
@@ -136,6 +139,12 @@
       return '체험이 끝났어요. 로그인한 뒤 계속 연습해 주세요.';
     }
     if (action.next_question) {
+      if (window.activePracticeMode === 'interview' || location.hash === '#interview') {
+        return window.applyInterviewCommand?.(action) || '면접 화면을 준비하는 중이에요.';
+      }
+      if (window.activePracticeMode === 'aws-reading' || location.hash === '#aws-reading') {
+        return window.applyReadingCommand?.(action) || 'AWS 읽기 화면을 준비하는 중이에요.';
+      }
       if (settings.mode === 'wrong' && reviewQueue.length < 2) {
         return '다른 오답 문제가 없어요. 새 문제를 풀려면 “일반 연습 시작해 줘”라고 말해 주세요.';
       }
@@ -185,7 +194,9 @@
         reviewIndex = 0;
       } catch (error) {
         return error.message || '오답 기록을 불러오지 못했어요. 현재 문제는 유지할게요.';
-      } finally { practiceBusy = false; }
+      } finally {
+        practiceBusy = false;
+      }
     }
     if (action.mode) focusReview = null;
     if (window.persistTrainingSettings && (action.topic || action.level)) {
@@ -217,6 +228,8 @@
   const feedbackReason = document.querySelector('#feedbackReason');
   const btnToggleFavorite = document.querySelector('#btnToggleFavorite');
   const btnNextDrill = document.querySelector('#btnNextDrill');
+  const btnRetryQuestion = document.querySelector('#btnRetryQuestion');
+  const btnSubmitAnswer = document.querySelector('#btnSubmitAnswer');
 
   const progressText = document.querySelector('#progressText');
   const nudgeBanner = document.querySelector('#nudgeBanner');
@@ -224,9 +237,22 @@
 
   const practiceContent = document.querySelector('#practiceContent');
   const btnFinishSession = document.querySelector('#btnFinishSession');
+  const btnSampleAnswer = document.querySelector('#btnSampleAnswer');
+  const expandCharCount = document.querySelector('#expandCharCount');
   const summaryModal = document.querySelector('#summaryModal');
   const btnCloseSummary = document.querySelector('#btnCloseSummary');
   const btnSummaryContinue = document.querySelector('#btnSummaryContinue');
+  let pendingWrongClear = false;
+
+  function updateCharCount() {
+    if (!expandCharCount || !expandInput) return;
+    const maxLen = Number(expandInput.maxLength) > 0 ? Number(expandInput.maxLength) : 500;
+    const len = (expandInput.value || '').length;
+    expandCharCount.textContent = `${len} / ${maxLen}`;
+    if (len >= maxLen) expandCharCount.dataset.state = 'limit';
+    else if (len >= Math.floor(maxLen * 0.9)) expandCharCount.dataset.state = 'warning';
+    else delete expandCharCount.dataset.state;
+  }
 
   // 3. 초기화 및 이벤트 리스너 설정
   async function init() {
@@ -247,18 +273,24 @@
     practiceBusy = true;
     const review = focusReview;
     const previousQuestion = (replaceCurrent || review) ? currentDrill?.korean : null;
+    let slowTimer = null;
     if (!previousQuestion) {
       currentDrill = null;
       koreanPrompt.textContent = '⏳ AI가 새 문제를 생성하는 중...';
       feedbackContainer.hidden = true;
       expandInput.value = '';
-      expandStatus.textContent = '입력창을 눌러 시작 · Enter로 즉시 채점';
+      expandInput.disabled = true;
+      btnRetryQuestion.hidden = true;
+      if (btnSampleAnswer) btnSampleAnswer.hidden = true;
+      btnSubmitAnswer.hidden = true;
+      expandStatus.textContent = '문제가 준비되면 답안을 입력할 수 있어요.';
       isWaitingNext = false;
-      stopTimer();
-      clockSeconds.textContent = String(timerLimit);
-      clock.dataset.phase = 'normal';
-      clock.style.setProperty('--timer-progress', '100');
-      clock.setAttribute('aria-label', `남은 시간 ${timerLimit}초`);
+      resetTimer();
+      slowTimer = typeof setTimeout === 'function' ? setTimeout(() => {
+        if (practiceBusy && !currentDrill) {
+          koreanPrompt.textContent = '⏳ 서버를 깨우는 중이에요. 10~30초 정도 걸릴 수 있으니 잠시만 기다려 주세요...';
+        }
+      }, 3000) : null;
     }
 
     try {
@@ -275,15 +307,13 @@
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (previousQuestion) return false;
-        koreanPrompt.textContent = `❌ 문제 생성 실패: ${payload.error || '서버 오류'}`;
-        expandStatus.textContent = '잠시 후 다시 시도해 주세요.';
-        return;
+        showQuestionError(payload.error || '문제를 가져오지 못했어요.');
+        return false;
       }
       if (!payload.korean) {
         if (previousQuestion) return false;
-        koreanPrompt.textContent = '❌ 생성된 문제 형식이 올바르지 않습니다.';
-        expandStatus.textContent = '다시 시도해 주세요.';
-        return;
+        showQuestionError('받아온 문제 형식을 확인하지 못했어요.');
+        return false;
       }
 
       currentDrill = payload;
@@ -295,30 +325,39 @@
       applyDrillToUI(currentDrill);
       updateProgress();
       return true;
-    } catch (e) {
+    } catch {
       if (previousQuestion) return false;
-      koreanPrompt.innerHTML = '❌ 연결이 일시적으로 지연되었습니다. <a href="#" id="btnRetryQuestion" style="color:var(--orange); text-decoration:underline; font-size:15px; margin-left:6px;">다시 시도 🔄</a>';
-      expandStatus.textContent = '클릭하여 다시 문제를 받아오세요.';
-      document.querySelector('#btnRetryQuestion')?.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        fetchAndRenderQuestion();
-      });
-    } finally { practiceBusy = false; }
+      showQuestionError('문제 서버에 연결하지 못했어요.');
+      return false;
+    } finally {
+      if (slowTimer && typeof clearTimeout === 'function') clearTimeout(slowTimer);
+      practiceBusy = false;
+    }
+  }
+
+  function showQuestionError(message) {
+    koreanPrompt.textContent = message;
+    expandStatus.textContent = '문제 다시 받기 버튼으로 다시 시도해 주세요.';
+    btnRetryQuestion.hidden = false;
   }
 
   function applyDrillToUI(drill) {
     koreanPrompt.textContent = drill.korean || '';
     expandInput.value = '';
+    expandInput.disabled = false;
+    updateCharCount();
+    btnRetryQuestion.hidden = true;
+    if (btnSampleAnswer) {
+      btnSampleAnswer.disabled = false;
+      btnSampleAnswer.hidden = false;
+    }
+    btnSubmitAnswer.hidden = false;
     feedbackContainer.hidden = true;
-    expandStatus.textContent = '입력창을 눌러 시작 · Enter로 즉시 채점';
+    expandStatus.textContent = '입력창을 누르면 60초가 시작돼요.';
     isWaitingNext = false;
     const isFav = favoriteNotes.some(f => f.korean === drill.korean);
     renderFavoriteButton(isFav);
-    stopTimer();
-    clockSeconds.textContent = String(timerLimit);
-    clock.dataset.phase = 'normal';
-    clock.style.setProperty('--timer-progress', '100');
-    clock.setAttribute('aria-label', `남은 시간 ${timerLimit}초`);
+    resetTimer();
   }
 
   function setupControls() {
@@ -326,9 +365,10 @@
     controlsReady = true;
     // 입력창 포커스 시 타이머 가동
     expandInput.addEventListener('focus', () => {
-      if (!practiceBusy && currentDrill && !trialRequiresLogin() && !timerRunning && !isWaitingNext) startTimer();
+      if (!practiceBusy && currentDrill && !trialRequiresLogin() && !timerRunning && !isWaitingNext && submittedTime === null && remainingSeconds > 0) startTimer();
     });
     expandInput.addEventListener('input', () => {
+      updateCharCount();
       if (trialRequiresLogin()) {
         stopTimer();
         showPracticeGate();
@@ -342,19 +382,43 @@
     });
 
     expandInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
-        handleSubmit();
+        if (!e.repeat) handleSubmit();
       }
     });
 
     // 다음 문제 버튼
     btnNextDrill.addEventListener('click', () => nextDrill());
+    btnRetryQuestion.addEventListener('click', nextDrill);
+    if (btnSampleAnswer) {
+      btnSampleAnswer.addEventListener('click', () => {
+        if (!currentDrill || expandInput.disabled || practiceBusy) return;
+        if (trialRequiresLogin()) {
+          stopTimer();
+          showPracticeGate();
+          return;
+        }
+        const sample = currentDrill.reference_answer || currentDrill.sample_answer || currentDrill.answer || currentDrill.english || 'I will check the schedule and get back to you soon.';
+        expandInput.value = sample;
+        updateCharCount();
+        expandInput.focus();
+        expandStatus.textContent = '예시 문장이 입력됐어요 · Enter 또는 답안 제출을 눌러 보세요.';
+      });
+    }
 
     // 즐겨찾기 토글
     btnToggleFavorite.addEventListener('click', toggleFavorite);
     btnFinishSession.addEventListener('click', openSummaryModal);
     btnCloseSummary.addEventListener('click', () => summaryModal.hidden = true);
+    summaryModal.addEventListener('click', e => {
+      if (e.target === summaryModal) summaryModal.hidden = true;
+    });
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !summaryModal.hidden) summaryModal.hidden = true;
+      });
+    }
     btnSummaryContinue.addEventListener('click', () => {
       summaryModal.hidden = true;
       nextDrill();
@@ -364,21 +428,15 @@
 
   // 4. 타이머 관리
   function startTimer() {
-    stopTimer();
-    remainingSeconds = timerLimit;
+    startTime ??= Date.now();
     timerRunning = true;
-    startTime = Date.now();
     clock.dataset.running = 'true';
-    clock.dataset.phase = 'normal';
-    clockSeconds.textContent = String(remainingSeconds);
-    clock.style.setProperty('--timer-progress', '100');
-    clock.setAttribute('aria-label', `남은 시간 ${remainingSeconds}초`);
 
-    timerInterval = setInterval(() => {
-      remainingSeconds--;
-      clockSeconds.textContent = String(Math.max(0, remainingSeconds));
-      clock.style.setProperty('--timer-progress', String(Math.max(0, Math.round((remainingSeconds / timerLimit) * 100))));
-      clock.setAttribute('aria-label', `남은 시간 ${Math.max(0, remainingSeconds)}초`);
+    const updateTimer = () => {
+      remainingSeconds = Math.max(0, timerLimit - Math.floor((Date.now() - startTime) / 1000));
+      clockSeconds.textContent = String(remainingSeconds);
+      clock.style.setProperty('--timer-progress', String(Math.round((remainingSeconds / timerLimit) * 100)));
+      clock.setAttribute('aria-label', `남은 시간 ${remainingSeconds}초`);
       if (remainingSeconds <= 10) clock.dataset.phase = 'urgent';
       else if (remainingSeconds <= 20) clock.dataset.phase = 'warning';
       else clock.dataset.phase = 'normal';
@@ -387,7 +445,20 @@
         stopTimer();
         expandStatus.textContent = '⏱️ 시간이 종료되었어요! 작성한 답안을 Enter를 눌러 확인해 보세요.';
       }
-    }, 1000);
+    };
+    updateTimer();
+    if (timerRunning) timerInterval = setInterval(updateTimer, 1000);
+  }
+
+  function resetTimer() {
+    stopTimer();
+    startTime = null;
+    submittedTime = null;
+    remainingSeconds = timerLimit;
+    clockSeconds.textContent = String(timerLimit);
+    clock.dataset.phase = 'normal';
+    clock.style.setProperty('--timer-progress', '100');
+    clock.setAttribute('aria-label', `남은 시간 ${timerLimit}초`);
   }
 
   function stopTimer() {
@@ -420,7 +491,9 @@
 
     stopTimer();
     practiceBusy = true;
-    const timeSpent = Math.max(1, Math.round((Date.now() - startTime) / 1000));
+    submittedTime ??= Math.min(timerLimit, Math.max(1, Math.round((Date.now() - (startTime ?? Date.now())) / 1000)));
+    btnSubmitAnswer.disabled = true;
+    if (btnSampleAnswer) btnSampleAnswer.disabled = true;
     expandStatus.textContent = 'AI 분석 중...';
 
     // 평가 요청 (AI 서버 우선 ➔ 최소 폴백)
@@ -436,7 +509,7 @@
           reference_answer: currentDrill.reference_answer || '',
           category: currentDrill.category || '',
           user_text: text,
-          time_spent: timeSpent,
+          time_spent: submittedTime,
           expression_id: currentDrill.expression_id || '',
           training_mode: currentDrill.training_mode || '',
           question_type: currentDrill.question_type || '',
@@ -454,17 +527,21 @@
       if (token) window.dispatchEvent(new Event('learninghistorychange'));
     } catch (error) {
       expandStatus.textContent = error.message || '채점 서버에 연결하지 못했습니다. 다시 제출해 주세요.';
-      practiceBusy = false;
       return;
+    } finally {
+      btnSubmitAnswer.disabled = false;
+      if (btnSampleAnswer) btnSampleAnswer.disabled = false;
+      practiceBusy = false;
     }
 
-    renderFeedback(evalResult, text, timeSpent);
-    practiceBusy = false;
+    renderFeedback(evalResult, text, submittedTime);
   }
 
   // 피드백 카드 렌더링
   function renderFeedback(res, userText, timeSpent) {
     feedbackContainer.hidden = false;
+    btnSubmitAnswer.hidden = true;
+    if (btnSampleAnswer) btnSampleAnswer.hidden = true;
     isWaitingNext = true;
 
     sessionSolved++;
@@ -528,7 +605,7 @@
 
   // 7. 다음 문제로 이동 (AI에서 새 문제 받아옴)
   function nextDrill() {
-    fetchAndRenderQuestion().then(() => expandInput.focus());
+    fetchAndRenderQuestion().then(ready => { if (ready) expandInput.focus(); });
   }
 
   // 8. 동기부여 넛지 및 프로그레스 갱신
@@ -638,17 +715,34 @@
   }
 
   function clearWrongNotes() {
-    if (confirm('오답 노트를 초기화하시겠습니까?')) {
-      wrongNotes = [];
-      localStorage.removeItem('wrong_notes');
-      updateBadges();
-      wrongModal.hidden = true;
+    if (!wrongNotes.length) {
+      pendingWrongClear = false;
+      return;
     }
+    if (!pendingWrongClear) {
+      pendingWrongClear = true;
+      const container = document.querySelector('#wrongListContainer');
+      if (container) {
+        const notice = document.createElement('div');
+        notice.style.cssText = 'color:var(--danger); font-size:12px; font-weight:600; text-align:center; padding:8px 0;';
+        notice.textContent = '한 번 더 누르면 오답 노트가 모두 초기화됩니다.';
+        container.prepend(notice);
+      }
+      return;
+    }
+    pendingWrongClear = false;
+    wrongNotes = [];
+    localStorage.removeItem('wrong_notes');
+    updateBadges();
+    wrongModal.hidden = true;
   }
 
   function retryWrongNotes() {
     if (wrongNotes.length === 0) {
-      alert('다시 풀 오답이 없습니다.');
+      const container = document.querySelector('#wrongListContainer');
+      if (container) {
+        container.innerHTML = '<div style="color:var(--muted); text-align:center; padding:24px;">다시 풀 오답이 없습니다.</div>';
+      }
       return;
     }
     wrongModal.hidden = true;

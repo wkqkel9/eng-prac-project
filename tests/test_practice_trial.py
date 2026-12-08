@@ -58,6 +58,9 @@ class TrialHTTPTests(unittest.TestCase):
         patcher = patch.object(server, "ACTIVITY_DB", Path(directory.name) / "learning.db")
         patcher.start()
         self.addCleanup(patcher.stop)
+        limiter_patcher = patch.object(server, "RATE_LIMITER", server.IpRateLimiter(ai_limit=200, auth_limit=200))
+        limiter_patcher.start()
+        self.addCleanup(limiter_patcher.stop)
 
         class Handler(server.AgentHandler):
             def _dispatch_post(self):
@@ -86,11 +89,32 @@ class TrialHTTPTests(unittest.TestCase):
                                None if body is None else json.dumps(body), headers)
             response = connection.getresponse()
             cookie = response.getheader("Set-Cookie")
+            self.set_cookie = cookie
+            self.retry_after = response.getheader("Retry-After")
             if cookie:
                 self.cookie = cookie.split(";", 1)[0]
             return response.status, json.loads(response.read())
         finally:
             connection.close()
+
+    def test_guest_cookie_flags_follow_https_configuration(self):
+        for secure in (False, True):
+            with self.subTest(secure=secure), patch.object(server, "SECURE_GUEST_COOKIE", secure, create=True):
+                self.cookie = ""
+                self.assertEqual(self.request("/api/practice/trial")[0], 200)
+                self.assertIn("HttpOnly", self.set_cookie)
+                self.assertIn("SameSite=Lax", self.set_cookie)
+                self.assertEqual("Secure" in self.set_cookie.split("; "), secure)
+
+    def test_refresh_returns_retry_after_when_auth_budget_is_used(self):
+        with patch.object(server, "RATE_LIMITER", server.IpRateLimiter(auth_limit=1)), \
+             patch.object(server, "_supabase", return_value={"access_token": "access", "refresh_token": "refresh"}):
+            body = {"refresh_token": "fixture-refresh"}
+            self.assertEqual(self.request("/api/refresh", body)[0], 200)
+            status, payload = self.request("/api/refresh", body)
+            self.assertEqual(status, 429)
+            self.assertGreater(payload["retry_after"], 0)
+            self.assertEqual(self.retry_after, str(payload["retry_after"]))
 
     def test_guest_routes_enforce_each_limit_and_keep_member_permission_check(self):
         status, initial = self.request("/api/practice/trial", headers={"X-Writing-Trial-Used": "9"})

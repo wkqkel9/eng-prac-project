@@ -1,11 +1,14 @@
 from hashlib import sha256
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
 import json
 import os, urllib.error, urllib.request
 import re
 import random
 import sqlite3
+import time
+from collections import deque
 from contextvars import ContextVar
 from threading import Lock
 from uuid import UUID, uuid4
@@ -14,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse, parse_qs, urlencode
 
+import ai_chat
 import bot
 import search as semantic_search
 from learning_service import AdminReportService, DocumentStore, LearningService, LearningError, now
@@ -31,6 +35,72 @@ SEARCH_INDEX = None
 SEARCH_LOCK = Lock()
 LLM_CALLS = ContextVar("llm_calls", default=None)
 CURRICULUM_PATH = ROOT / "data" / "curriculum.json"
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+AI_RATE_LIMITED_PATHS = {
+    "/chat",
+    "/api/chat",
+    "/api/search",
+    "/api/assess",
+    "/api/generate_question",
+    "/api/training_command",
+}
+AUTH_RATE_LIMITED_PATHS = {"/api/login", "/api/signup", "/api/refresh"}
+
+
+class IpRateLimiter:
+    def __init__(self, window_seconds=None, ai_limit=None, auth_limit=None):
+        self.window_seconds = max(1, int(window_seconds or os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60")))
+        self.ai_limit = max(1, int(ai_limit or os.getenv("RATE_LIMIT_MAX_REQUESTS", "30")))
+        self.auth_limit = max(1, int(auth_limit or os.getenv("AUTH_RATE_LIMIT_MAX_REQUESTS", "20")))
+        self._lock = Lock()
+        self._buckets = {}
+
+    def bucket_for(self, path):
+        if path in AUTH_RATE_LIMITED_PATHS:
+            return ("auth", self.auth_limit)
+        if path in AI_RATE_LIMITED_PATHS or path.startswith("/api/practice/"):
+            return ("ai", self.ai_limit)
+        return (None, 0)
+
+    def allow(self, ip, path, now_ts=None):
+        group, limit = self.bucket_for(path)
+        if not group:
+            return True, 0
+        now_val = time.monotonic() if now_ts is None else now_ts
+        cutoff = now_val - self.window_seconds
+        key = (group, ip or "unknown")
+        with self._lock:
+            if len(self._buckets) > 1000:
+                stale = [k for k, q in self._buckets.items() if not q or q[-1] <= cutoff]
+                for k in stale:
+                    del self._buckets[k]
+            hits = self._buckets.setdefault(key, deque())
+            while hits and hits[0] <= cutoff:
+                hits.popleft()
+            if len(hits) >= limit:
+                retry_after = max(1, int(self.window_seconds - (now_val - hits[0])) + 1)
+                return False, retry_after
+            hits.append(now_val)
+            return True, 0
+
+    def reset(self):
+        with self._lock:
+            self._buckets.clear()
+
+
+RATE_LIMITER = IpRateLimiter()
 
 
 def _load_curriculum():
@@ -61,6 +131,10 @@ CEFR_GUIDES = {
 }
 
 load_env_file()
+
+# Render's public ingress overwrites CF-Connecting-IP and redirects HTTP to HTTPS.
+RENDER_PUBLIC_EDGE = os.getenv("RENDER") == "true" and os.getenv("RENDER_SERVICE_TYPE") == "web"
+SECURE_GUEST_COOKIE = RENDER_PUBLIC_EDGE or os.getenv("SECURE_GUEST_COOKIE") == "1"
 
 # ----- Authentication helpers -----
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -247,12 +321,36 @@ class AgentHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        if getattr(self, "_retry_after", None):
+            self.send_header("Retry-After", str(self._retry_after))
+            self._retry_after = None
         if getattr(self, '_guest_cookie', None):
-            self.send_header('Set-Cookie', f'typing_guest={self._guest_cookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200')
+            cookie = f'typing_guest={self._guest_cookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200'
+            if SECURE_GUEST_COOKIE:
+                cookie += '; Secure'
+            self.send_header('Set-Cookie', cookie)
             self._guest_cookie = None
-        if self.path.startswith("/api/"):
+        if self.path.startswith("/api/") or urlparse(self.path).path == "/chat":
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
+
+    def _client_ip(self):
+        if RENDER_PUBLIC_EDGE:
+            addresses = self.headers.get_all("CF-Connecting-IP", [])
+            if len(addresses) == 1:
+                try:
+                    address = ip_address(addresses[0].strip())
+                except ValueError:
+                    pass
+                else:
+                    if getattr(address, "scope_id", None) is None:
+                        return str(address)
+        peer = getattr(self, "client_address", ())
+        return peer[0] if peer else "unknown"
 
     def _read_json(self):
         if hasattr(self, '_trial_body'):
@@ -314,18 +412,32 @@ class AgentHandler(SimpleHTTPRequestHandler):
             self._handle_drill_history_get()
             return
 
-        if req_path == "/":
+        super().do_GET()
+
+    def send_head(self):
+        if urlparse(self.path).path == "/":
             self.path = "/index.html"
-        resolved = (ROOT / unquote(self.path).lstrip("/")).resolve()
-        allowed = resolved == ROOT / "index.html" or any(resolved.is_relative_to(ROOT / "app" / folder) for folder in ("css", "js", "images"))
+        resolved = Path(self.translate_path(self.path)).resolve()
+        allowed = resolved in (ROOT / "index.html", ROOT / "presentation.html") or any(resolved.is_relative_to(ROOT / "app" / folder) for folder in ("css", "js", "images"))
         if not allowed:
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
-            return
+            return None
+        if not resolved.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return None
 
-        super().do_GET()
+        return super().send_head()
 
     def do_POST(self):
         path = urlparse(self.path).path
+        allowed, retry_after = RATE_LIMITER.allow(self._client_ip(), path)
+        if not allowed:
+            self._retry_after = retry_after
+            self._send_json(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                {"error": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.", "retry_after": retry_after},
+            )
+            return
         guarded = path in ("/api/training_command", "/api/generate_question", "/api/assess")
         if path in TRIAL_ROUTES and not self.headers.get("Authorization"):
             self._handle_guest_practice(*TRIAL_ROUTES[path])
@@ -360,6 +472,9 @@ class AgentHandler(SimpleHTTPRequestHandler):
 
     def _dispatch_post(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/chat":
+            self._handle_ai_chat()
+            return
         if parsed.path.startswith('/api/practice/'):
             self._handle_modes(parsed.path, 'POST')
             return
@@ -1122,6 +1237,22 @@ class AgentHandler(SimpleHTTPRequestHandler):
                 "ended": False,
             },
         )
+
+    def _handle_ai_chat(self):
+        if self.headers.get_content_type() != "application/json":
+            self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON 형식으로 보내 주세요."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > ai_chat.MAX_BODY_BYTES:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "질문과 대화 이력이 너무 길어요."})
+                return
+            body = self._read_json()
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "질문 형식이 올바르지 않아요."})
+            return
+        status, result = ai_chat.answer(body)
+        self._send_json(status, result)
 
     def _handle_chat(self):
         try:

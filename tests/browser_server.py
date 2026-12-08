@@ -3,6 +3,7 @@
 Never import from production code. Binds only to loopback and uses a temp DB.
 """
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,11 @@ os.environ['REVIEW_DB'] = str(Path(tmp.name) / 'review.db')
 os.environ['PRACTICE_API_BASE_URL'] = ''
 os.environ['LEARNING_STORE'] = 'sqlite'
 os.environ['MASTER_ACCOUNT_ID'] = ''
+if not os.environ.get('SEARCH_BACKEND') and importlib.util.find_spec('sentence_transformers') is None:
+    os.environ['SEARCH_BACKEND'] = 'lexical'
 import server
 server.ACTIVITY_DB = Path(tmp.name) / 'learning.db'
+server.RATE_LIMITER = server.IpRateLimiter(ai_limit=500, auth_limit=500)
 from learning_service import DocumentStore, LearningService
 
 state = {'mode': 'normal'}
