@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090c12">
+  <meta name="robots" content="noindex,nofollow">
+  <title>typing — 발표 리모컨</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./app/css/remote.css?v=20261208r1">
+</head>
+<body>
+  <!-- 인증 대기 / 잠금 화면 -->
+  <main id="remoteLockScreen" class="lock-screen" aria-live="polite">
+    <div class="lock-card">
+      <div class="lock-badge">KEYNOTE REMOTE</div>
+      <h1 id="lockTitle" class="lock-title">리모컨 연결 확인 중…</h1>
+      <p id="lockMessage" class="lock-message">전용 조종 링크를 확인하고 있습니다.</p>
+      <a class="lock-link" href="./presentation.html">일반 발표 화면으로 이동 →</a>
+    </div>
+  </main>
+
+  <!-- 리모컨 본체 -->
+  <div id="remoteApp" class="remote-shell" hidden>
+    <header class="remote-topbar">
+      <div id="presencePill" class="presence-pill is-waiting" aria-live="polite">
+        <span class="presence-dot" aria-hidden="true"></span>
+        <span id="presenceText">발표 화면 대기 중</span>
+      </div>
+
+      <div class="remote-timer-group">
+        <button type="button" id="remoteTimerToggle" class="timer-pill" aria-pressed="false" title="발표 타이머 시작/일시정지">
+          <span class="timer-dot" aria-hidden="true"></span>
+          <span id="remoteTimerValue">03:00</span>
+        </button>
+        <button type="button" id="remoteTimerReset" class="icon-btn" aria-label="타이머 초기화" title="타이머 초기화">↺</button>
+      </div>
+    </header>
+
+    <section class="slide-summary" aria-label="현재 슬라이드 정보">
+      <div class="summary-meta">
+        <span id="remoteCounter" class="slide-counter">01 / 12</span>
+        <span id="remoteChapter" class="chapter-badge">INTRO</span>
+        <span id="remoteDuration" class="duration-badge">권장 10초</span>
+      </div>
+      <h1 id="remoteTitle" class="slide-title">표지 · 실전 영어 워크스페이스 typing</h1>
+      <p id="remoteNextPreview" class="next-preview">다음 · 02 전체 흐름</p>
+      <nav id="remoteJumpBar" class="jump-bar" aria-label="슬라이드 바로 이동"></nav>
+    </section>
+
+    <section class="notes-panel" aria-label="발표 대본">
+      <div class="notes-head">
+        <span class="notes-label">발표 대본</span>
+        <div class="font-controls" aria-label="대본 글자 크기">
+          <button type="button" id="fontSmallerBtn" class="font-btn" aria-label="글자 작게">가-</button>
+          <button type="button" id="fontLargerBtn" class="font-btn" aria-label="글자 크게">가+</button>
+        </div>
+      </div>
+      <p id="remoteNoteText" class="notes-body">대본을 불러오는 중입니다…</p>
+    </section>
+
+    <section class="action-strip" aria-label="보조 발표 제어">
+      <button type="button" id="remoteReplayBtn" class="aux-btn" data-remote-action="replay">시연 재생</button>
+      <button type="button" id="remoteZoomBtn" class="aux-btn" data-remote-action="zoom_toggle">화면 확대</button>
+      <button type="button" id="remoteOverviewBtn" class="aux-btn" data-remote-action="overview_toggle">목차</button>
+    </section>
+
+    <section id="remotePad" class="thumb-pad" aria-label="슬라이드 넘기기 조작부">
+      <button type="button" id="remotePrevBtn" class="nav-btn is-prev" aria-label="이전 슬라이드">
+        <span class="nav-arrow" aria-hidden="true">◀</span>
+        <span class="nav-label">이전</span>
+      </button>
+      <button type="button" id="remoteNextBtn" class="nav-btn is-next" aria-label="다음 슬라이드">
+        <span class="nav-label">다음 슬라이드</span>
+        <span class="nav-arrow" aria-hidden="true">▶</span>
+      </button>
+    </section>
+
+    <div id="remoteToast" class="remote-toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="./app/js/remote.js?v=20261208r2" defer></script>
+</body>
+</html>

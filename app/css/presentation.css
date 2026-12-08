@@ -4330,6 +4330,25 @@ a:focus-visible {
   }
 }
 
+.remote-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+
+.remote-sync-dot.is-live {
+  background: var(--mint);
+  box-shadow: 0 0 10px rgba(46, 230, 166, 0.72);
+}
+
+.remote-sync-dot.is-fallback {
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(255, 181, 71, 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

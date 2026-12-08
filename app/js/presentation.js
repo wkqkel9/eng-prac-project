@@ -38,6 +38,7 @@
   const timerResetBtn = document.getElementById('timerResetBtn');
   const timerDisplay = document.getElementById('timerDisplay');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const remoteSyncDot = document.getElementById('remoteSyncDot');
 
   const CHAPTER_GROUPS = [
     { id: 'intro', label: 'INTRO · 표지 및 목차 (20초)' },
@@ -976,7 +977,156 @@
     }
   });
 
+  // ==================== REMOTE SYNC (LONG-POLLING, PROXY-SAFE) ====================
+  let lastRemoteSeq = null;
+  let remoteStopped = false;
+  let remoteAbort = null;
+  const presenterPollId = `p_${Math.random().toString(36).slice(2, 10)}`;
+
+  function setRemoteIndicator(mode) {
+    if (!remoteSyncDot) return;
+    if (mode === 'off') {
+      remoteSyncDot.hidden = true;
+      remoteSyncDot.classList.remove('is-live', 'is-fallback');
+      return;
+    }
+    remoteSyncDot.hidden = false;
+    remoteSyncDot.classList.toggle('is-live', mode === 'live');
+    remoteSyncDot.classList.toggle('is-fallback', mode === 'retry');
+    remoteSyncDot.title = mode === 'live'
+      ? '스마트폰 리모컨 실시간 연결됨'
+      : '스마트폰 리모컨 재연결 중';
+  }
+
+  function syncTimerFromRemote(state) {
+    if (typeof state.timer_remaining === 'number') {
+      remainingSeconds = state.timer_remaining;
+    }
+    const wantRunning = Boolean(state.timer_running);
+    if (wantRunning !== timerRunning) {
+      if (timerInterval) {
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      timerRunning = wantRunning;
+      if (timerRunning) {
+        timerInterval = window.setInterval(() => {
+          remainingSeconds -= 1;
+          renderTimer();
+        }, 1000);
+      }
+    }
+    renderTimer();
+  }
+
+  function toggleCurrentSlideZoom() {
+    if (reelZoomModal && !reelZoomModal.hidden) {
+      closeReelZoom();
+      return;
+    }
+    if (discordZoomModal && !discordZoomModal.hidden) {
+      setDiscordZoomOpen(false);
+      return;
+    }
+    const activeSlide = getSlides()[currentIndex];
+    if (!activeSlide) return;
+    const reelTrigger = activeSlide.querySelector('[data-reel-zoom]');
+    if (reelTrigger) {
+      openReelZoom(reelTrigger.dataset.reelZoom);
+      return;
+    }
+    if (activeSlide.querySelector('[data-dc-zoom-open]')) {
+      setDiscordZoomOpen(true);
+    }
+  }
+
+  function applyRemoteState(state, { initial = false } = {}) {
+    if (!state || typeof state.seq !== 'number') return;
+    if (lastRemoteSeq !== null && state.seq <= lastRemoteSeq) return;
+
+    const firstSync = lastRemoteSeq === null;
+    lastRemoteSeq = state.seq;
+
+    if (initial || firstSync) {
+      if (state.seq > 0) {
+        if (typeof state.slide === 'number' && state.slide !== currentIndex) {
+          goToSlide(state.slide);
+        }
+        syncTimerFromRemote(state);
+      }
+      return;
+    }
+
+    syncTimerFromRemote(state);
+    const action = state.last_action || '';
+
+    if (action === 'next' || action === 'prev' || action === 'goto') {
+      if (!overviewModal.hidden) setOverviewOpen(false);
+      if (typeof state.slide === 'number') {
+        if (state.slide !== currentIndex) {
+          goToSlide(state.slide);
+        } else {
+          render({ triggerDemo: false });
+        }
+      }
+    } else if (action === 'replay') {
+      const activeSlide = getSlides()[currentIndex];
+      const demoName = activeSlide && activeSlide.dataset.walkthrough;
+      if (demoName) {
+        playWalkthrough(demoName);
+      }
+    } else if (action === 'notes_toggle') {
+      notesOpen = !notesOpen;
+      render({ triggerDemo: false });
+    } else if (action === 'overview_toggle') {
+      setOverviewOpen(overviewModal.hidden);
+    } else if (action === 'zoom_toggle') {
+      toggleCurrentSlideZoom();
+    }
+  }
+
+  async function startRemoteSyncLoop() {
+    let failures = 0;
+
+    while (!remoteStopped) {
+      const url = lastRemoteSeq === null
+        ? `./api/presentation/remote/state?role=presenter&poll_id=${encodeURIComponent(presenterPollId)}`
+        : `./api/presentation/remote/state?role=presenter&poll_id=${encodeURIComponent(presenterPollId)}&since=${encodeURIComponent(String(lastRemoteSeq))}&wait=10`;
+      try {
+        remoteAbort = new AbortController();
+        const res = await fetch(url, { cache: 'no-store', signal: remoteAbort.signal });
+        if (res.status === 404) {
+          setRemoteIndicator('off');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        failures = 0;
+        setRemoteIndicator('live');
+        if (data && data.state) {
+          applyRemoteState(data.state, { initial: lastRemoteSeq === null });
+        }
+      } catch (_err) {
+        if (remoteStopped) return;
+        failures += 1;
+        setRemoteIndicator(failures >= 6 ? 'off' : 'retry');
+        const delayMs = Math.min(4000, 500 * failures);
+        await new Promise((r) => window.setTimeout(r, delayMs));
+      } finally {
+        remoteAbort = null;
+      }
+    }
+  }
+
+  window.addEventListener('beforeunload', () => {
+    remoteStopped = true;
+    if (remoteAbort) {
+      try { remoteAbort.abort(); } catch (_err) {}
+    }
+  });
+
   parseInitialLocation();
   renderTimer();
   render({ triggerDemo: true });
+  startRemoteSyncLoop();
 })();

@@ -10,6 +10,7 @@ import sqlite3
 import time
 from collections import deque
 from contextvars import ContextVar
+from queue import Empty
 from threading import Lock
 from uuid import UUID, uuid4
 from http.cookies import SimpleCookie, CookieError
@@ -23,6 +24,7 @@ import search as semantic_search
 from learning_service import AdminReportService, DocumentStore, LearningService, LearningError, now
 from practice_modes import PracticeModes, SCENARIOS, identifier as practice_identifier
 from practice_trial import TRIAL_LIMITS, TRIAL_ROUTES, TrialExhausted, TrialPending, TrialQuota
+from presentation_remote import REMOTE_HUB, RemoteControlError
 from project_env import aws_monitor_state_dir, load_env_file
 from training_commands import (
     CATEGORIES, LEVELS as CEFR_LEVELS, SYSTEM_PROMPT, TOOLS, FOLLOWUP_TOOL, TOPIC_MAX_LENGTH, PASS_THROUGH_TOOL,
@@ -334,7 +336,7 @@ class AgentHandler(SimpleHTTPRequestHandler):
                 cookie += '; Secure'
             self.send_header('Set-Cookie', cookie)
             self._guest_cookie = None
-        if self.path.startswith("/api/") or urlparse(self.path).path == "/chat":
+        if not getattr(self, "_is_sse", False) and (self.path.startswith("/api/") or urlparse(self.path).path == "/chat"):
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
@@ -408,6 +410,12 @@ class AgentHandler(SimpleHTTPRequestHandler):
         if req_path == "/api/health":
             self._send_json(HTTPStatus.OK, {"ok": True, "supabase_configured": bool(SUPABASE_URL and SUPABASE_ANON_KEY)})
             return
+        if req_path == "/api/presentation/remote/state":
+            self._handle_remote_state(parsed.query)
+            return
+        if req_path == "/api/presentation/remote/stream":
+            self._handle_remote_stream(parsed.query)
+            return
         if req_path == "/api/drill_history":
             self._handle_drill_history_get()
             return
@@ -415,10 +423,13 @@ class AgentHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def send_head(self):
-        if urlparse(self.path).path == "/":
+        req_path = urlparse(self.path).path
+        if req_path == "/":
             self.path = "/index.html"
+        elif req_path == "/remote":
+            self.path = "/remote.html"
         resolved = Path(self.translate_path(self.path)).resolve()
-        allowed = resolved in (ROOT / "index.html", ROOT / "presentation.html") or any(resolved.is_relative_to(ROOT / "app" / folder) for folder in ("css", "js", "images"))
+        allowed = resolved in (ROOT / "index.html", ROOT / "presentation.html", ROOT / "remote.html") or any(resolved.is_relative_to(ROOT / "app" / folder) for folder in ("css", "js", "images"))
         if not allowed:
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
             return None
@@ -474,6 +485,12 @@ class AgentHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/chat":
             self._handle_ai_chat()
+            return
+        if parsed.path == "/api/presentation/remote/verify":
+            self._handle_remote_verify()
+            return
+        if parsed.path == "/api/presentation/remote/control":
+            self._handle_remote_control()
             return
         if parsed.path.startswith('/api/practice/'):
             self._handle_modes(parsed.path, 'POST')
@@ -1854,17 +1871,142 @@ class AgentHandler(SimpleHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
 
+    def _remote_key_from_request(self, payload=None):
+        header_key = (self.headers.get("X-Remote-Key") or "").strip()
+        if header_key:
+            return header_key
+        if isinstance(payload, dict):
+            body_key = payload.get("key")
+            if isinstance(body_key, str):
+                return body_key.strip()
+        return ""
+
+    def _authorize_remote(self, payload=None):
+        ip = self._client_ip()
+        allowed, retry_after = REMOTE_HUB.allow_auth_attempt(ip)
+        if not allowed:
+            self._retry_after = retry_after
+            self._send_json(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                {"error": "인증 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.", "retry_after": retry_after},
+            )
+            return False
+        key = self._remote_key_from_request(payload)
+        if not REMOTE_HUB.verify_key(key):
+            REMOTE_HUB.record_auth_failure(ip)
+            self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "전용 리모컨 링크가 올바르지 않습니다."})
+            return False
+        return True
+
+    def _handle_remote_state(self, query=""):
+        params = parse_qs(query)
+        poll_id = (params.get("poll_id", [""])[0] or "").strip()
+        role = (params.get("role", ["presenter"])[0] or "presenter").strip()
+        since_raw = (params.get("since", [""])[0] or "").strip()
+        wait_raw = (params.get("wait", [""])[0] or "").strip()
+        if since_raw and wait_raw:
+            try:
+                since = int(since_raw)
+                wait_sec = float(wait_raw)
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "잘못된 동기화 요청입니다."})
+                return
+            state = REMOTE_HUB.wait_for_update(
+                since=since,
+                timeout=wait_sec,
+                presenter_poll_id=poll_id,
+                role=role,
+            )
+            self._send_json(HTTPStatus.OK, {"ok": True, "state": state})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True, "state": REMOTE_HUB.snapshot(presenter_poll_id=poll_id if role != "remote" else "")})
+
+    def _handle_remote_verify(self):
+        try:
+            payload = self._read_json()
+            if not isinstance(payload, dict):
+                payload = {}
+        except (ValueError, UnicodeDecodeError):
+            payload = {}
+        if not self._authorize_remote(payload):
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True, "state": REMOTE_HUB.snapshot()})
+
+    def _handle_remote_control(self):
+        try:
+            payload = self._read_json()
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid JSON")
+        except (ValueError, UnicodeDecodeError):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "리모컨 요청 형식이 올바르지 않습니다."})
+            return
+        if not self._authorize_remote(payload):
+            return
+        action = payload.get("action")
+        slide = payload.get("slide")
+        try:
+            state = REMOTE_HUB.apply_command(action, slide=slide)
+        except RemoteControlError as error:
+            self._send_json(error.status, {"error": str(error)})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True, "state": state})
+
+    def _handle_remote_stream(self, query=""):
+        params = parse_qs(query)
+        role = (params.get("role", ["presenter"])[0] or "presenter").strip()
+        try:
+            sub_id, queue_obj, initial = REMOTE_HUB.subscribe(role=role)
+        except RemoteControlError as error:
+            self._send_json(error.status, {"error": str(error)})
+            return
+
+        self._is_sse = True
+        try:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+
+            def send_event(event_name, data_obj):
+                chunk = f"event: {event_name}\ndata: {json.dumps(data_obj, ensure_ascii=False)}\n\n".encode("utf-8")
+                self.wfile.write(chunk)
+                self.wfile.flush()
+
+            send_event("state", initial)
+            while True:
+                try:
+                    item = queue_obj.get(timeout=15.0)
+                except Empty:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    continue
+                if item is None:
+                    break
+                send_event("state", item)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            self._is_sse = False
+            REMOTE_HUB.unsubscribe(sub_id)
+
+
+class TypingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
 
 def run():
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer((host, port), AgentHandler)
+    server = TypingHTTPServer((host, port), AgentHandler)
     print(f"Serving typing Agent at http://127.0.0.1:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n서버를 종료합니다.")
     finally:
+        REMOTE_HUB.close_all()
         server.server_close()
 
 if __name__ == "__main__":
