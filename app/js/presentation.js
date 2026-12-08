@@ -632,6 +632,35 @@
     });
   }
 
+  function renderFormattedNote(container, rawText) {
+    container.replaceChildren();
+    const text = String(rawText || '').trim();
+    if (!text) return;
+    const lines = text.split(/\r?\n/);
+    lines.forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      const lineEl = document.createElement('span');
+      lineEl.className = 'note-line';
+      const pattern = /\*\*([^*]+)\*\*/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = pattern.exec(trimmed)) !== null) {
+        if (match.index > lastIndex) {
+          lineEl.appendChild(document.createTextNode(trimmed.slice(lastIndex, match.index)));
+        }
+        const strong = document.createElement('strong');
+        strong.textContent = match[1];
+        lineEl.appendChild(strong);
+        lastIndex = pattern.lastIndex;
+      }
+      if (lastIndex < trimmed.length) {
+        lineEl.appendChild(document.createTextNode(trimmed.slice(lastIndex)));
+      }
+      container.appendChild(lineEl);
+    });
+  }
+
   function render({ triggerDemo = true } = {}) {
     const slides = getSlides();
     if (currentIndex >= slides.length) currentIndex = slides.length - 1;
@@ -660,7 +689,7 @@
       notesSlideLabel.textContent = `${pad2(currentIndex + 1)} · ${activeSlide.dataset.section || ''}`;
     }
     notesDurationLabel.textContent = `권장 ${activeSlide.dataset.duration || '15초'}`;
-    notesText.textContent = activeSlide.dataset.note || '';
+    renderFormattedNote(notesText, activeSlide.dataset.note || '');
     notesBar.hidden = !notesOpen;
     notesBtn.setAttribute('aria-pressed', notesOpen ? 'true' : 'false');
 

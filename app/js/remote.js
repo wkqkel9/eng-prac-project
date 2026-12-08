@@ -177,6 +177,35 @@
     }
   }
 
+  function renderFormattedNote(container, rawText) {
+    container.replaceChildren();
+    const text = String(rawText || '').trim();
+    if (!text) return;
+    const lines = text.split(/\r?\n/);
+    lines.forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      const lineEl = document.createElement('span');
+      lineEl.className = 'note-line';
+      const pattern = /\*\*([^*]+)\*\*/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = pattern.exec(trimmed)) !== null) {
+        if (match.index > lastIndex) {
+          lineEl.appendChild(document.createTextNode(trimmed.slice(lastIndex, match.index)));
+        }
+        const strong = document.createElement('strong');
+        strong.textContent = match[1];
+        lineEl.appendChild(strong);
+        lastIndex = pattern.lastIndex;
+      }
+      if (lastIndex < trimmed.length) {
+        lineEl.appendChild(document.createTextNode(trimmed.slice(lastIndex)));
+      }
+      container.appendChild(lineEl);
+    });
+  }
+
   function renderSlideUi() {
     const total = Math.max(1, slidesMeta.length || slideCount);
     const meta = slidesMeta[currentSlide] || {
@@ -196,7 +225,8 @@
     nextPreviewEl.textContent = nextMeta
       ? `다음 · ${pad2(currentSlide + 2)} ${nextMeta.title}`
       : '마지막 슬라이드입니다';
-    noteTextEl.textContent = meta.note || '발표 대본이 없습니다.';
+    renderFormattedNote(noteTextEl, meta.note || '발표 대본이 없습니다.');
+    noteTextEl.scrollTop = 0;
 
     prevBtn.disabled = currentSlide <= 0;
     nextBtn.disabled = currentSlide >= total - 1;

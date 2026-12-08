@@ -3611,6 +3611,22 @@ a:focus-visible {
   color: var(--text-secondary);
 }
 
+.notes-text .note-line {
+  display: block;
+}
+
+.notes-text .note-line + .note-line {
+  margin-top: 0.34em;
+}
+
+.notes-text strong {
+  color: var(--text-primary, #f4f7fb);
+  font-weight: 800;
+  background: rgba(46, 230, 166, 0.14);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
 /* ==================== FOOTER ==================== */
 .deck-footer {
   position: relative;
