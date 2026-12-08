@@ -52,9 +52,9 @@
   }
   function routeMode() {
     const hash = location.hash.slice(1);
-    if (!hash) window.activePracticeMode = 'writing';
+    if (!hash) window.activePracticeMode = 'intro';
     else if (modes.includes(hash)) window.activePracticeMode = hash;
-    return window.activePracticeMode || 'writing';
+    return window.activePracticeMode || 'intro';
   }
   function maybeAutoStartInterview() {
     if (routeMode() === 'interview' && !location.hash.startsWith('#learning-') && !session && !interviewBusy && !autoStartedInterview) {
@@ -79,7 +79,7 @@
     window.renderPracticeMode();
     window.dispatchEvent(new CustomEvent('practicemodechange', {detail: mode}));
   };
-  window.activePracticeMode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'writing';
+  window.activePracticeMode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'intro';
   for (const link of document.querySelectorAll('[data-mode-link], [data-intro-mode]')) {
     link.addEventListener('click', event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

@@ -36,13 +36,13 @@
       <button id="sidebarToggle" class="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="appSidebar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <a class="brand mobile-brand" href="#writing" aria-label="typing 홈"><span class="symbol" aria-hidden="true"><i></i><i></i><i></i></span>typing</a>
-      <span id="mobileCurrentView" class="mobile-current-view">영작</span>
+      <a class="brand mobile-brand" href="#intro" aria-label="typing 홈"><span class="symbol" aria-hidden="true"><i></i><i></i><i></i></span>typing</a>
+      <span id="mobileCurrentView" class="mobile-current-view">소개 · 사용법</span>
     </header>
 
     <aside id="appSidebar" class="app-sidebar" aria-label="사이드바 내비게이션">
       <div class="sidebar-head">
-        <a class="brand" href="#writing" aria-label="typing 홈"><span class="symbol" aria-hidden="true"><i></i><i></i><i></i></span>typing</a>
+        <a class="brand" href="#intro" aria-label="typing 홈"><span class="symbol" aria-hidden="true"><i></i><i></i><i></i></span>typing</a>
         <button id="sidebarClose" class="sidebar-close-btn" type="button" aria-label="메뉴 닫기">×</button>
       </div>
 
@@ -50,7 +50,7 @@
         <div class="sidebar-group">
           <div class="sidebar-group-label">안내</div>
           <div class="sidebar-list">
-            <a class="sidebar-link" href="#intro" data-mode-link="intro">
+            <a class="sidebar-link" href="#intro" data-mode-link="intro" aria-current="page">
               <span class="sidebar-link-text">소개 · 사용법</span>
             </a>
             <a class="sidebar-link" href="#architecture" data-mode-link="architecture">
@@ -65,7 +65,7 @@
         <div class="sidebar-group">
           <div class="sidebar-group-label">연습</div>
           <div class="practice-modes sidebar-list" aria-label="연습 기능 선택">
-            <a class="sidebar-link" href="#writing" data-mode-link="writing" aria-current="page">
+            <a class="sidebar-link" href="#writing" data-mode-link="writing">
               <span class="sidebar-link-num" aria-hidden="true">01</span>
               <span class="sidebar-link-text">영작</span>
             </a>
@@ -134,7 +134,7 @@
         </section>
 
         <!-- 1. 영작 -->
-        <section class="practice-lead" data-practice-mode="writing" aria-labelledby="mainPracticeTitle">
+        <section class="practice-lead" data-practice-mode="writing" hidden aria-labelledby="mainPracticeTitle">
           <header class="workspace-header">
             <div class="workspace-header-copy">
               <div class="eyebrow">Write · Real English</div>
@@ -354,7 +354,7 @@
         </section>
 
         <!-- 4. 소개 · 사용법 -->
-        <section class="mode-section intro-page" id="introMode" data-practice-mode="intro" hidden aria-labelledby="introPageTitle">
+        <section class="mode-section intro-page" id="introMode" data-practice-mode="intro" aria-labelledby="introPageTitle">
           <header class="intro-hero">
             <div class="intro-hero-copy">
               <div class="eyebrow">Guide · 실전 영어 워크스페이스</div>
@@ -1044,11 +1044,11 @@
   </section>
 
   <script src="./app/js/chatbot.js?v=20261208h" defer></script>
-  <script src="./app/js/history.js?v=20261208g" defer></script>
+  <script src="./app/js/history.js?v=20261208h" defer></script>
   <script src="./app/js/practice-trial.js?v=20261208b" defer></script>
   <script src="./app/js/writing.js?v=20261208e" defer></script>
   <script src="./app/js/learning.js?v=20261208e" defer></script>
   <script src="./app/js/admin.js?v=20261208d" defer></script>
-  <script src="./app/js/modes.js?v=20261208g" defer></script>
+  <script src="./app/js/modes.js?v=20261208h" defer></script>
 </body>
 </html>

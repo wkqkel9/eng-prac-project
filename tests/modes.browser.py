@@ -52,6 +52,13 @@ def check_auth_keyboard(page, width):
 
 
 def check_guide_navigation(page, width):
+    page.goto(base + '/')
+    expect(page.locator('#introMode')).to_be_visible(timeout=3000)
+    expect(page.locator('[data-practice-mode="writing"]')).to_be_hidden()
+    expect(page.locator('[data-mode-link="intro"]')).to_have_attribute('aria-current', 'page')
+    if width <= 960:
+        expect(page.locator('#mobileCurrentView')).to_have_text('소개 · 사용법')
+
     page.goto(base + '/#architecture')
     expect(page.locator('#architectureMode')).to_be_visible(timeout=3000)
     expect(page.get_by_role('heading', name='수업에서 배운 기술을 어디에 썼나요?')).to_be_visible(timeout=3000)
@@ -74,8 +81,9 @@ def check_guide_navigation(page, width):
     }"""), 'diagram text overflows a node'
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'architecture overflows'
 
-    open_mode(page, 'intro', width)
-    expect(page.locator('#introShowcase')).to_be_visible()
+    brand = page.locator('.mobile-brand' if width <= 960 else '.sidebar-head .brand')
+    brand.click()
+    expect(page.locator('#introMode')).to_be_visible()
     expect(page.locator('#architectureMode')).to_be_hidden()
     page.go_back()
     expect(page.locator('#architectureMode')).to_be_visible()

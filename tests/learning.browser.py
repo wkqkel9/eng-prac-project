@@ -31,7 +31,7 @@ with sync_playwright() as p:
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto(base)
+        page.goto(base + '/#writing')
         if not reports_only:
             expect(page.locator('#koreanPrompt')).to_contain_text('나는 어제 친구와 이야기했다.')
             page.locator('#expandInput').fill('I talked with a friend yesterday.')

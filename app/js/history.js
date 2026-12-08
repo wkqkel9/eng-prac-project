@@ -115,8 +115,8 @@
       mobileCurrentView.textContent = VIEW_LABELS[key] || '내 학습';
       return;
     }
-    const mode = window.activePracticeMode || 'writing';
-    mobileCurrentView.textContent = VIEW_LABELS[mode] || '영작';
+    const mode = window.activePracticeMode || 'intro';
+    mobileCurrentView.textContent = VIEW_LABELS[mode] || '소개 · 사용법';
   };
 
   function setLearningView(view) {
@@ -147,8 +147,8 @@
     }
     const { view, invalid } = parseLearningRoute();
     if (invalid) {
-      history.replaceState(null, '', '#writing');
-      window.activePracticeMode = 'writing';
+      history.replaceState(null, '', '#intro');
+      window.activePracticeMode = 'intro';
     }
     setLearningView(view);
   }
@@ -365,8 +365,8 @@
   document.querySelectorAll('.brand').forEach((brandLink) => {
     brandLink.addEventListener('click', (event) => {
       event.preventDefault();
-      history.pushState(null, '', '#writing');
-      window.setPracticeMode?.('writing');
+      history.pushState(null, '', '#intro');
+      window.setPracticeMode?.('intro');
       setLearningView(null);
       setSidebarOpen(false);
       window.scrollTo({ top: 0, behavior: 'auto' });
