@@ -432,6 +432,44 @@ async function requestAiReply(message, history = []) {
     node.textContent = text;
     log.append(node);
     log.scrollTop = log.scrollHeight;
+    return node;
+  }
+
+  function appendTypingBubble(label = 'AI 답변을 준비하고 있어요') {
+    const node = document.createElement('div');
+    node.className = 'message typing';
+    node.dataset.typing = 'true';
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-label', label);
+    for (let i = 0; i < 3; i += 1) {
+      const dot = document.createElement('span');
+      dot.className = 'typing-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      node.appendChild(dot);
+    }
+    log.append(node);
+    log.scrollTop = log.scrollHeight;
+    return node;
+  }
+
+  function resolveTypingBubble(bubble, text) {
+    if (bubble) {
+      if (typeof bubble.remove === 'function') bubble.remove();
+      else bubble.hidden = true;
+    }
+    if (text != null) return appendMessage(text);
+    return null;
+  }
+
+  function setChatBusy(active) {
+    busy = active;
+    const controls = [input, ...form.querySelectorAll('button'), ...options.querySelectorAll('button')];
+    controls.forEach(control => { control.disabled = active; });
+    if (status) {
+      status.hidden = true;
+      status.textContent = '';
+    }
+    if (!active && !panel.hidden && !authBox?.open) input.focus();
   }
 
   function renderChoices(items) {
@@ -448,8 +486,8 @@ async function requestAiReply(message, history = []) {
   function showMenu(announce = true) {
     mode = 'menu';
     pendingSettings = null;
-    input.placeholder = '예: 다른 문제로 바꿔 줘';
-    if (announce) appendMessage('AI 학습 도우미는 ChatGPT CLI에 연결돼 있어요. 영어를 질문하거나, 연습 주제와 난이도를 말로 바꿔 보세요.');
+    input.placeholder = '영어 질문이나 연습 요청을 입력하세요';
+    if (announce) appendMessage('영어를 질문하거나, 연습 주제와 난이도를 말로 바꿔 보세요. AI 답변을 위해 질문과 최근 AI 대화는 ChatGPT CLI에 전달돼요.');
     renderChoices([
       { label: 'AI에게 영어 질문', action: openAiChat },
       { label: '1. 프로젝트 소개',    action: () => selectMenu('1', '1. 프로젝트 소개') },
@@ -470,29 +508,29 @@ async function requestAiReply(message, history = []) {
     setOpen(true);
   }
 
-  async function sendAiChat(message) {
-    if (busy) return;
+  async function sendAiChat(message, opts = {}) {
+    const { reuseTurn = false } = opts;
+    let { typingBubble = null } = opts;
+    if (!reuseTurn) {
+      if (busy) return;
+      appendMessage(message, true);
+      typingBubble = appendTypingBubble('AI 답변을 준비하고 있어요');
+      setChatBusy(true);
+    } else if (!typingBubble) {
+      typingBubble = appendTypingBubble('AI 답변을 준비하고 있어요');
+    }
     const history = aiHistory;
-    appendMessage(message, true);
-    busy = true;
-    const controls = [input, ...form.querySelectorAll('button'), ...options.querySelectorAll('button')];
-    controls.forEach(control => { control.disabled = true; });
-    status.hidden = false;
-    status.textContent = 'AI 답변을 준비하고 있어요…';
 
     try {
       const reply = await requestAiReply(message, history);
-      appendMessage(reply);
+      resolveTypingBubble(typingBubble, reply);
       aiHistory = [...history, {role: 'user', text: message}, {role: 'assistant', text: reply}].slice(-12);
     } catch (error) {
       const description = error instanceof TypeError ? '서버에 연결하지 못했어요. 다시 시도해 주세요.' : error.message;
-      appendMessage(description);
+      resolveTypingBubble(typingBubble, description);
       input.value = message;
     } finally {
-      busy = false;
-      status.hidden = true;
-      controls.forEach(control => { control.disabled = false; });
-      if (!panel.hidden) input.focus();
+      setChatBusy(false);
     }
   }
 
@@ -500,22 +538,23 @@ async function requestAiReply(message, history = []) {
     if (busy) return;
     pendingSettings = null;
     if (userLabel) appendMessage(userLabel, true);
-    busy = true;
+    const typingBubble = appendTypingBubble('답변을 준비하고 있어요');
+    setChatBusy(true);
     try {
       const res  = await apiFetch('/api/menu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice }) });
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
-          appendMessage('로그인이 필요합니다.');
+          resolveTypingBubble(typingBubble, '로그인이 필요합니다.');
           setAuthMode('login'); showAuth(true);
         } else if (res.status === 403) {
-          appendMessage('권한이 없습니다. 관리자에게 문의하세요.');
+          resolveTypingBubble(typingBubble, '권한이 없습니다. 관리자에게 문의하세요.');
         } else {
-          appendMessage(data.error || '요청을 처리하지 못했습니다.');
+          resolveTypingBubble(typingBubble, data.error || '요청을 처리하지 못했습니다.');
         }
         return;
       }
-      appendMessage(data.message);
+      resolveTypingBubble(typingBubble, data.message);
       if (choice === '2') {
         mode = 'ask_name';
         input.placeholder = '이름 또는 별명 입력 (건너뛰기 가능)';
@@ -533,9 +572,9 @@ async function requestAiReply(message, history = []) {
         showMenu(false);
       }
     } catch (err) {
-      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      resolveTypingBubble(typingBubble, '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
-      busy = false;
+      setChatBusy(false);
     }
   }
 
@@ -549,21 +588,31 @@ async function requestAiReply(message, history = []) {
     input.focus();
   }
 
-  async function sendQuestion(question) {
-    if (busy) return;
+  async function sendQuestion(question, opts = {}) {
+    const { reuseTurn = false } = opts;
+    let { typingBubble = null } = opts;
     const trimmed = question.trim();
-    if (!trimmed) return;
-    appendMessage(trimmed, true);
-    busy = true;
+    if (!reuseTurn) {
+      if (busy || !trimmed) return;
+      appendMessage(trimmed, true);
+      typingBubble = appendTypingBubble('답변을 준비하고 있어요');
+      setChatBusy(true);
+    } else if (!trimmed) {
+      resolveTypingBubble(typingBubble, null);
+      setChatBusy(false);
+      return;
+    } else if (!typingBubble) {
+      typingBubble = appendTypingBubble('답변을 준비하고 있어요');
+    }
     try {
       const res  = await apiFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: trimmed, name: userName }) });
       const data = await res.json();
-      if (!res.ok) { appendMessage(data.error || '답변을 가져오지 못했습니다.'); return; }
-      if (data.ended) { appendMessage(data.answer); showMenu(true); }
-      else             appendMessage(`typing: ${data.answer}`);
+      if (!res.ok) { resolveTypingBubble(typingBubble, data.error || '답변을 가져오지 못했습니다.'); return; }
+      if (data.ended) { resolveTypingBubble(typingBubble, data.answer); showMenu(true); }
+      else             resolveTypingBubble(typingBubble, `typing: ${data.answer}`);
     } catch (err) {
-      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
-    } finally { busy = false; }
+      resolveTypingBubble(typingBubble, '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally { setChatBusy(false); }
   }
 
   async function sendSearch(question) {
@@ -571,22 +620,23 @@ async function requestAiReply(message, history = []) {
     const trimmed = question.trim();
     if (!trimmed) return;
     appendMessage(trimmed, true);
-    busy = true;
+    const typingBubble = appendTypingBubble('문법 자료를 찾고 있어요');
+    setChatBusy(true);
     try {
       const res  = await apiFetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: trimmed }) });
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 401) { appendMessage('로그인이 필요합니다.'); setAuthMode('login'); showAuth(true); }
-        else if (res.status === 403) appendMessage('검색 권한이 없습니다. 관리자에게 문의하세요.');
-        else appendMessage(data.error || '문법 자료를 검색하지 못했습니다.');
+        if (res.status === 401) { resolveTypingBubble(typingBubble, '로그인이 필요합니다.'); setAuthMode('login'); showAuth(true); }
+        else if (res.status === 403) resolveTypingBubble(typingBubble, '검색 권한이 없습니다. 관리자에게 문의하세요.');
+        else resolveTypingBubble(typingBubble, data.error || '문법 자료를 검색하지 못했습니다.');
         return;
       }
-      if (data.ended) { appendMessage(data.message); showMenu(true); return; }
+      if (data.ended) { resolveTypingBubble(typingBubble, data.message); showMenu(true); return; }
       const resultText = data.results.map(item => `${item.rank}위 (${item.score.toFixed(3)}) · ${item.text}`).join('\n');
-      appendMessage(`[가까운 문법 자료 3개]\n${resultText}\n\n--- AI에게 보낼 질문 ---\n${data.prompt}`);
+      resolveTypingBubble(typingBubble, `[가까운 문법 자료 3개]\n${resultText}\n\n--- AI에게 보낼 질문 ---\n${data.prompt}`);
     } catch (err) {
-      appendMessage('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
-    } finally { busy = false; }
+      resolveTypingBubble(typingBubble, '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally { setChatBusy(false); }
   }
 
   function setOpen(open, opener) {
@@ -603,9 +653,7 @@ async function requestAiReply(message, history = []) {
     });
   }
 
-  async function sendTraining(text) {
-    if (busy) return;
-    busy = true;
+  async function sendTraining(text, typingBubble) {
     let handled = true;
     try {
       const response = await apiFetch('/api/training_command', {
@@ -614,14 +662,13 @@ async function requestAiReply(message, history = []) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '요청을 처리하지 못했어요.');
-      handled = result.handled;
+      handled = Boolean(result.handled);
       if (handled) {
-        appendMessage(text, true);
         if (result.action || Object.hasOwn(result, 'pending')) {
           pendingSettings = result.pending ?? null;
         }
         if (result.action) {
-          appendMessage(window.applyTrainingCommand
+          resolveTypingBubble(typingBubble, window.applyTrainingCommand
             ? await window.applyTrainingCommand(result.action)
             : '연습 화면을 준비하는 중이에요. 잠시 후 다시 요청해 주세요.');
           const summary = result.action.finish_session && document.querySelector('#summaryModal');
@@ -629,11 +676,12 @@ async function requestAiReply(message, history = []) {
             setOpen(false);
             document.querySelector('#btnCloseSummary')?.focus();
           }
-        } else appendMessage(result.message);
+        } else resolveTypingBubble(typingBubble, result.message);
       }
     } catch (error) {
-      appendMessage(error.message || '서버에 연결하지 못했어요.');
-    } finally { busy = false; }
+      resolveTypingBubble(typingBubble, error.message || '서버에 연결하지 못했어요.');
+      handled = true;
+    }
     return handled;
   }
 
@@ -653,22 +701,37 @@ async function requestAiReply(message, history = []) {
     if (mode === 'ai') return sendAiChat(value);
     const reviewDecision = pendingSettings ? /^시작[.!]?$/ : /^(시작|취소)[.!]?$/;
     if (window.hasPendingReview?.() && reviewDecision.test(value)) {
-      busy = true;
       appendMessage(value, true);
+      const typingBubble = appendTypingBubble('요청을 처리하고 있어요');
+      setChatBusy(true);
       try {
-        appendMessage(await window.applyTrainingCommand({
+        resolveTypingBubble(typingBubble, await window.applyTrainingCommand({
           review_decision: value.startsWith('시작') ? 'start' : 'cancel',
         }));
-      } finally { busy = false; }
+      } catch (error) {
+        resolveTypingBubble(typingBubble, error?.message || '요청을 처리하지 못했어요.');
+      } finally { setChatBusy(false); }
       return;
     }
     if (['menu', 'chat'].includes(mode) && !['1', '2', '3', '0', '그만'].includes(value)) {
-      if (await sendTraining(value)) return;
+      appendMessage(value, true);
+      const typingBubble = appendTypingBubble('답변을 준비하고 있어요');
+      setChatBusy(true);
+      const handled = await sendTraining(value, typingBubble);
+      if (handled) {
+        setChatBusy(false);
+        return;
+      }
+      if (mode === 'menu') return sendAiChat(value, { reuseTurn: true, typingBubble });
+      if (mode === 'chat') return sendQuestion(value, { reuseTurn: true, typingBubble });
+      resolveTypingBubble(typingBubble, null);
+      setChatBusy(false);
+      return;
     }
     if (mode === 'menu') {
-      if (['1','2','3','0'].includes(value)) selectMenu(value, value);
-      else { if (value) appendMessage(value, true); appendMessage('1, 2, 3, 0 중에서 선택하세요.'); }
-      return;
+      if (['1', '2', '3', '0'].includes(value)) return selectMenu(value, value);
+      if (value === '그만') return selectMenu('0', value);
+      return sendAiChat(value);
     }
     if (mode === 'ask_name') { if (value) appendMessage(value, true); startChat(value || '사용자', false); return; }
     if (mode === 'chat')     { if (value) sendQuestion(value); return; }
